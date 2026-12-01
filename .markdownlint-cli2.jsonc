@@ -1,0 +1,9 @@
+{
+  // Line length is left to the editor: paragraphs are one line each.
+  "config": {
+    "MD013": false
+  },
+  "globs": ["**/*.md"],
+  // release-please writes the changelog.
+  "ignores": ["node_modules/**", "CHANGELOG.md"]
+}

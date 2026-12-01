@@ -1,0 +1,8 @@
+{
+  "name": "orca-ponytail",
+  "private": true,
+  "license": "MIT",
+  "devDependencies": {
+    "markdownlint-cli2": "0.24.2"
+  }
+}
