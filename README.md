@@ -18,7 +18,7 @@ Orca installs the newest `vX.Y.Z` release tag.
 orca plugin dev load .
 ```
 
-[AGENTS.md](AGENTS.md) lists the checks a change passes.
+[AGENTS.md](https://github.com/CedarLoom/orca-ponytail/blob/main/AGENTS.md) lists the checks a change passes.
 
 ## Issues
 
@@ -26,4 +26,4 @@ Work is tracked in the [issues](https://github.com/CedarLoom/orca-ponytail/issue
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/CedarLoom/orca-ponytail/blob/main/LICENSE).
