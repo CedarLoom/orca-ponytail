@@ -12,6 +12,13 @@ orca plugin install CedarLoom/orca-ponytail
 
 Orca installs the newest `vX.Y.Z` release tag.
 
+## More from CedarLoom
+
+- [CedarLoom](https://cedarloom.github.io/cedarloom/)
+- [App](https://cedarloom.github.io/app/)
+- [Directory](https://cedarloom.github.io/directory/)
+- Orca plugins: [orca-cedarloom](https://cedarloom.github.io/orca-cedarloom/), [orca-cswap](https://cedarloom.github.io/orca-cswap/), **orca-ponytail** (this plugin)
+
 ## Development
 
 ```sh
