@@ -43,8 +43,10 @@ function nextRow(row: WorkspaceRow, deps: WorkerDeps, request: AbortSignal, dead
   if (hostId !== null && hostId !== 'local') return Promise.resolve({ id, name, path, state: 'remote', hostId })
   const remaining = deadline - deps.now()
   if (remaining <= 0 || request.aborted) return Promise.resolve({ id, name, path, state: 'not-read' })
-  const signal = AbortSignal.any([request, AbortSignal.timeout(Math.min(deps.limits.workspaceMs, remaining))])
-  return readRow(row, deps.run, signal)
+  // Not AbortSignal.timeout: its timer does not keep the process alive, so the limit could never fire.
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(), Math.min(deps.limits.workspaceMs, remaining))
+  return readRow(row, deps.run, AbortSignal.any([request, limit.signal])).finally(() => clearTimeout(timer))
 }
 
 /** One workspace after the other, so the git searches do not compete for the disk. */

@@ -25,14 +25,24 @@ import type { LedgerAnswer, Level, WorkspaceLedger } from './protocol'
 /** The worker's last answer; null while it loads. */
 const answer = atom<LedgerAnswer | null>(null)
 
-async function load(): Promise<void> {
-  set(answer, null)
+/** Counts the loads, so an answer that a later Refresh superseded is dropped. */
+let latest = 0
+
+async function request(): Promise<LedgerAnswer> {
   try {
     // The worker reads one workspace after the other within about 100 s.
-    set(answer, await plugin.request('ponytail.ledger', undefined, { timeoutMs: 120_000 }))
+    return await plugin.request('ponytail.ledger', undefined, { timeoutMs: 120_000 })
   } catch (error) {
-    set(answer, { ok: false, error: error instanceof Error ? error.message : String(error) })
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
+}
+
+async function load(): Promise<void> {
+  latest += 1
+  const mine = latest
+  set(answer, null)
+  const result = await request()
+  if (mine === latest) set(answer, result)
 }
 
 export function setup(): void {
