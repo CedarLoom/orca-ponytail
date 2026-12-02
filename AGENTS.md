@@ -1,15 +1,29 @@
 # AGENTS.md
 
+The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest, `src/panel.tsx` the panel, `src/worker.ts` the worker and `src/protocol.ts` the contract between them. The worker runs Ponytail's own debt search, `git grep`, in each local workspace: `src/ledger-command.ts` holds the one argument list and runs it, `src/ledger-output.ts` parses the output and `src/ponytail-level.ts` reads the default level from Ponytail's environment variable and config file. `src/ledger-fixtures.ts` holds the recorded output the tests and check scenarios use. Orca transpiles the sources when it loads them: there is no build step.
+
 ## Commands
 
-- `npm ci --ignore-scripts`, then `npx markdownlint-cli2`: Markdown lint (files and rules in `.markdownlint-cli2.jsonc`).
+- `npm ci --ignore-scripts`: installs TypeScript, the Node.js typings, Oxlint and markdownlint.
+- `npx markdownlint-cli2`: Markdown lint (files and rules in `.markdownlint-cli2.jsonc`).
 - `zizmor .github`: workflow audit (config in `.github/zizmor.yml`).
+- `orca plugin types . && npm run typecheck`: typecheck each layer (`tsconfig.worker.json`, `tsconfig.panel.json`, `tsconfig.test.json`) against the typings Orca writes to `.orca/types/` (ignored by Git). A new source file joins the `files` list of its layer.
+- `npm run lint`: Oxlint with type-aware rules and the size limits in `.oxlintrc.json`; needs the typings above.
+- `orca plugin validate .`: the manifest as Orca loads it.
+- `orca plugin check .`: renders the panel once per scenario in `src/panel.check.ts`.
+- `orca plugin test .`: the worker tests (`src/*.test.ts`).
+- `orca plugin dev load .`: loads this folder into Orca as a development plugin.
 
-CI runs both in the `checks` job of `.github/workflows/checks.yml`.
+CI runs these in the `checks` job of `.github/workflows/checks.yml`.
 
 ## Rules
 
-- Pull request titles follow Conventional Commits (`feat:`, `fix:`, `chore:` ...): main is squash-merged and release-please builds the changelog and the `vX.Y.Z` tag from them.
+- The manifest declares only the capabilities a feature uses; a new capability names its reason in the pull request.
+- The worker only reads: `git` runs through `execFile` with the one argument list in `src/ledger-command.ts`, never through a shell, and only in a local workspace folder.
+- The Ponytail level is read, never written.
+- Text from files (comment lines, paths) goes into text props only, never into `Markdown`, a URL or a command line.
+- Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `git`.
+- Pull request titles follow Conventional Commits (`feat:`, `fix:`, `chore:` ...): main is squash-merged and release-please builds the changelog, the `vX.Y.Z` tag and the version in `orca-plugin.json` from them.
 - Every action is pinned to a full commit SHA with its version comment; each job gets the least `permissions` it needs.
 - No em dashes or emojis in tracked text.
 - Every file is MIT through `REUSE.toml`.
