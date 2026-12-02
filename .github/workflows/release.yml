@@ -1,9 +1,11 @@
 name: Release
 
 # Nothing releases until a maintainer merges the release pull request. release-please keeps one release pull request
-# open from the Conventional Commits on main (release-please-config.json). Its merge creates the tag vX.Y.Z and the
-# GitHub Release: `orca plugin install CedarLoom/orca-ponytail` installs the newest vX.Y.Z tag, so tags carry no component
-# prefix.
+# open from the Conventional Commits on main (release-please-config.json). Only feat, fix, perf and revert commits and
+# breaking changes open it; a commit whose message ends with the footer `Release-As: X.Y.Z` opens it for that version
+# (the squash commit message is the pull request body, so the footer goes on the body's last line). Its merge creates
+# the tag vX.Y.Z and the GitHub Release: `orca plugin install CedarLoom/orca-ponytail` installs the newest vX.Y.Z tag,
+# so tags carry no component prefix.
 #
 # The release pull request opens with a GitHub App token when one is configured, so that its required checks run without
 # approval (a pull request changed with GITHUB_TOKEN starts no runs until someone approves them). Without one the job
