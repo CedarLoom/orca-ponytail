@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node", "orca", "orca-host", "orca-services", "orca-worker", "orca-frame", "orca-testing"]
+  },
+  "files": [
+    "src/worker.test.ts",
+    "src/ledger-command.test.ts",
+    "src/ponytail-level.test.ts",
+    "src/panel.check.ts",
+    "src/ledger-fixtures.ts"
+  ]
+}

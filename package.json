@@ -2,7 +2,15 @@
   "name": "orca-ponytail",
   "private": true,
   "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.panel.json && tsc -p tsconfig.test.json",
+    "lint": "oxlint"
+  },
   "devDependencies": {
-    "markdownlint-cli2": "0.24.2"
+    "@types/node": "22.20.7",
+    "markdownlint-cli2": "0.24.2",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2008",
+    "typescript": "7.0.2"
   }
 }
