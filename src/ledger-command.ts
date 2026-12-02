@@ -15,7 +15,7 @@ export type ExecFile = (
 export type RunLedger = (cwd: string, signal: AbortSignal) => Promise<string>
 
 /** `-z` ends the path and the line number with NUL, so a `:` in either cannot shift the fields. */
-export const LEDGER_ARGS: readonly string[] = [
+const LEDGER_ARGS: readonly string[] = [
   'grep',
   '--no-index',
   '--exclude-standard',

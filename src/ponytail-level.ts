@@ -22,7 +22,7 @@ function levelOf(value: unknown): Level['level'] | null {
 }
 
 /** Ponytail picks one directory and does not fall back to another when the file is missing. */
-export function configPathOf({ env, platform, homedir }: Omit<LevelDeps, 'readFile'>): string {
+function configPathOf({ env, platform, homedir }: Omit<LevelDeps, 'readFile'>): string {
   const xdg = env['XDG_CONFIG_HOME']
   if (xdg) return join(xdg, 'ponytail', 'config.json')
   if (platform === 'win32') return join(env['APPDATA'] || join(homedir, 'AppData', 'Roaming'), 'ponytail', 'config.json')
