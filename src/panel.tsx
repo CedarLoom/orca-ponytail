@@ -1,6 +1,7 @@
-// Shows the Ponytail debt ledger the worker reads: the `shortcut:` and `ponytail:` comments of each
-// workspace, and the level new Ponytail sessions start at. Read only. Orca compiles the JSX when the
-// panel loads.
+// Shows the Ponytail debt ledger the worker reads: the `shortcut:` and `ponytail:` comments of the
+// focused workspace, one row per marker with its ceiling and upgrade path, grouped by file and
+// counted at the end, and the level new Ponytail sessions start at. Read only. Orca compiles the
+// JSX when the panel loads.
 import {
   atom,
   Box,
@@ -20,7 +21,7 @@ import {
   Stack,
   Text
 } from 'orca'
-import type { LedgerAnswer, Level, WorkspaceLedger } from './protocol'
+import type { Focus, LedgerAnswer, LedgerFile, LedgerRow, Level } from './protocol'
 
 /** The worker's last answer; null while it loads. */
 const answer = atom<LedgerAnswer | null>(null)
@@ -30,8 +31,8 @@ let latest = 0
 
 async function request(): Promise<LedgerAnswer> {
   try {
-    // The worker reads one workspace after the other within about 100 s.
-    return await plugin.request('ponytail.ledger', undefined, { timeoutMs: 120_000 })
+    // The default request time limit (30 s) covers the worker's one read of at most 15 s.
+    return await plugin.request('ponytail.ledger', undefined)
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
@@ -68,39 +69,75 @@ function LevelLine({ level }: { level: Level }) {
   )
 }
 
-const NOTES: Record<Exclude<WorkspaceLedger['state'], 'read'>, string> = {
-  remote: 'Not read: on another host',
-  failed: 'Not read',
-  'not-read': 'Not read: time limit reached'
-}
-
-function WorkspaceRows({ row }: { row: WorkspaceLedger }) {
-  if (row.state !== 'read') {
-    return (
-      <Box>
-        <Text muted size="sm">
-          {row.state === 'failed' ? `${NOTES.failed}: ${row.error}` : NOTES[row.state]}
-        </Text>
-      </Box>
-    )
-  }
-  if (row.markers.length === 0) return <Text muted size="sm">No shortcuts.</Text>
+function SettingsProblems({ problems }: { problems: string[] }) {
+  if (problems.length === 0) return null
   return (
-    <List label={`Shortcuts in ${row.name}`}>
-      {row.markers.map((marker) => (
-        <ListItem key={`${marker.file}:${marker.line}`} title={`${marker.file}:${marker.line}`} description={marker.text} />
-      ))}
-    </List>
+    <Callout tone="warning" title="A search setting was not used">
+      <Stack gap="xs">
+        {problems.map((problem) => (
+          <Text key={problem} size="sm">
+            {problem}
+          </Text>
+        ))}
+      </Stack>
+    </Callout>
   )
 }
 
-function countOf(row: WorkspaceLedger): string {
-  if (row.state !== 'read') return 'not read'
-  return row.markers.length === 1 ? '1 shortcut' : `${row.markers.length} shortcuts`
+/** "2 markers, 1 with no trigger" */
+function countOf(rows: LedgerRow[]): string {
+  const noTrigger = rows.filter((row) => row.upgrade === '').length
+  return `${rows.length === 1 ? '1 marker' : `${rows.length} markers`}, ${noTrigger} with no trigger`
+}
+
+function rowText(row: LedgerRow): string {
+  const upgrade = row.upgrade === '' ? 'no-trigger' : `upgrade: ${row.upgrade}`
+  return `ceiling: ${row.ceiling}, ${upgrade}${row.probableFalseHit ? ', probable false hit' : ''}`
+}
+
+function Files({ name, files }: { name: string; files: LedgerFile[] }) {
+  const rows = files.flatMap((entry) => entry.rows)
+  return (
+    <Stack gap="sm">
+      <Text size="sm">{`Workspace: ${name}`}</Text>
+      {files.map((entry) => (
+        <Collapsible key={entry.file} title={entry.file} description={countOf(entry.rows)} defaultOpen>
+          <List label={`Shortcuts in ${entry.file}`}>
+            {entry.rows.map((row) => (
+              <ListItem key={row.line} title={`${entry.file}:${row.line}`} description={rowText(row)} />
+            ))}
+          </List>
+        </Collapsible>
+      ))}
+      <Text size="sm">{rows.length === 0 ? 'No shortcut debt. Clean ledger.' : `${countOf(rows)}.`}</Text>
+    </Stack>
+  )
+}
+
+function Note({ text }: { text: string }) {
+  return (
+    <Text muted size="sm">
+      {text}
+    </Text>
+  )
+}
+
+function FocusBody({ focus }: { focus: Focus }) {
+  if (focus.state === 'none') return <EmptyState title="No workspace focused" description="Focus a workspace in Orca, then press Refresh." />
+  if (focus.state === 'unlisted') {
+    return (
+      <Note
+        text={`Orca does not list the focused workspace ${focus.name}${focus.truncated ? ': Orca listed only part of its workspaces' : ''}. Press Refresh to try again.`}
+      />
+    )
+  }
+  if (focus.state === 'remote') return <Note text={`Workspace ${focus.name} is on another host; the ledger reads local folders only.`} />
+  if (focus.state === 'failed') return <Note text={`Workspace ${focus.name} was not read: ${focus.error}`} />
+  return <Files name={focus.name} files={focus.files} />
 }
 
 function Body({ current }: { current: LedgerAnswer | null }) {
-  if (current === null) return <Spinner label="Reading the workspaces" />
+  if (current === null) return <Spinner label="Reading the focused workspace" />
   if (!current.ok) {
     return (
       <Callout tone="danger" title="The ledger could not be read">
@@ -108,15 +145,10 @@ function Body({ current }: { current: LedgerAnswer | null }) {
       </Callout>
     )
   }
-  if (current.workspaces.length === 0) return <EmptyState title="No workspaces" description="Orca lists no open workspaces." />
   return (
     <Stack gap="sm">
-      {current.truncated ? <Text muted size="sm">Orca listed only part of the workspaces.</Text> : null}
-      {current.workspaces.map((row) => (
-        <Collapsible key={row.id} title={row.name} description={`${countOf(row)}, ${row.path}`} defaultOpen={row.state === 'read' && row.markers.length > 0}>
-          <WorkspaceRows row={row} />
-        </Collapsible>
-      ))}
+      <SettingsProblems problems={current.settingsProblems} />
+      <FocusBody focus={current.focus} />
     </Stack>
   )
 }

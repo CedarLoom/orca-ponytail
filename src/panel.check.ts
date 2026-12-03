@@ -1,44 +1,33 @@
 // `orca plugin check` renders the panel once per scenario; `requests` stands in for the worker's
 // answer, so check never runs git or reads Ponytail's config.
 import { defineCheck } from 'orca/testing'
-import { NOW } from './ledger-fixtures'
-import type { LedgerAnswer, Level, WorkspaceLedger } from './protocol'
+import { LEDGER_FILES, NOW } from './ledger-fixtures'
+import type { Focus, LedgerAnswer, Level } from './protocol'
 
 const LEVEL: Level = { level: 'lite', source: 'config', configPath: '/home/dev/.config/ponytail/config.json' }
 
-const APP: WorkspaceLedger = {
-  id: 'wt-app',
-  name: 'app',
-  path: '/work/app',
-  state: 'read',
-  markers: [
-    { file: 'scripts/build.py', line: 5, text: '# ponytail: copies files one by one, use a pool when builds get slow' },
-    { file: 'src/cache.ts', line: 3, text: '// shortcut: one process-wide map with no eviction, add an LRU when memory grows' }
-  ]
-}
-const NOTES: WorkspaceLedger = { id: 'f-notes', name: 'notes', path: '/work/notes', state: 'read', markers: [] }
-const REMOTE: WorkspaceLedger = { id: 'wt-server', name: 'api', path: '/srv/api', state: 'remote', hostId: 'ssh:build-box' }
-
-function ledger(workspaces: WorkspaceLedger[], level = LEVEL): LedgerAnswer {
-  return { ok: true, level, workspaces, truncated: false, fetchedAt: NOW }
+function ledger(focus: Focus, level = LEVEL, settingsProblems: string[] = []): LedgerAnswer {
+  return { ok: true, level, settingsProblems, focus, fetchedAt: NOW }
 }
 
 export default defineCheck({
-  ledger: { requests: { 'ponytail.ledger': () => ledger([APP, NOTES, REMOTE]) } },
-  empty: { requests: { 'ponytail.ledger': () => ledger([], { level: 'full', source: 'default', configPath: LEVEL.configPath }) } },
-  error: { requests: { 'ponytail.ledger': (): LedgerAnswer => ({ ok: false, error: 'Orca could not list the workspaces' }) } },
-  remote: { requests: { 'ponytail.ledger': () => ledger([REMOTE]) } },
-  partial: {
+  ledger: { requests: { 'ponytail.ledger': () => ledger({ id: 'wt-app', name: 'app', path: '/work/app', state: 'read', files: LEDGER_FILES }) } },
+  clean: { requests: { 'ponytail.ledger': () => ledger({ id: 'f-notes', name: 'notes', path: '/work/notes', state: 'read', files: [] }) } },
+  none: { requests: { 'ponytail.ledger': () => ledger({ state: 'none' }, { level: 'full', source: 'default', configPath: LEVEL.configPath }) } },
+  unlisted: { requests: { 'ponytail.ledger': () => ledger({ state: 'unlisted', name: 'gone', truncated: true }) } },
+  remote: { requests: { 'ponytail.ledger': () => ledger({ id: 'wt-server', name: 'api', path: '/srv/api', state: 'remote', hostId: 'ssh:build-box' }) } },
+  failed: {
     requests: {
       'ponytail.ledger': () =>
         ledger(
+          { id: 'wt-hang', name: 'big-repo', path: '/work/big-repo', state: 'failed', error: 'stopped: the read took longer than its time limit' },
+          { level: 'full', source: 'default', configPath: LEVEL.configPath, problem: `${LEVEL.configPath} is not valid JSON` },
           [
-            APP,
-            { id: 'wt-hang', name: 'big-repo', path: '/work/big-repo', state: 'failed', error: 'stopped: the read took longer than its time limit' },
-            { id: 'f-notes', name: 'notes', path: '/work/notes', state: 'not-read' }
-          ],
-          { level: 'full', source: 'default', configPath: LEVEL.configPath, problem: `${LEVEL.configPath} is not valid JSON` }
+            'Extra comment prefixes not used: give up to 8, separated by spaces, each 1 to 8 ASCII characters.',
+            'Custom marker word not used: give letters, digits, _ or -, at most 32.'
+          ]
         )
     }
-  }
+  },
+  error: { requests: { 'ponytail.ledger': (): LedgerAnswer => ({ ok: false, error: 'Orca could not read the focused workspace' }) } }
 })

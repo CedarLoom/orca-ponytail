@@ -3,7 +3,7 @@
   "id": "ponytail",
   "name": "Ponytail",
   "version": "0.1.0",
-  "description": "Lists the shortcut: and ponytail: comments of your open workspaces (the Ponytail debt ledger) and shows the Ponytail level new sessions start at. Read only.",
+  "description": "Lists the shortcut: and ponytail: comments of the focused workspace as the Ponytail debt ledger (file, line, ceiling, upgrade) and shows the Ponytail level new sessions start at. Read only.",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.248"
@@ -20,11 +20,34 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "settings": [
+      {
+        "key": "commentPrefixes",
+        "title": "Extra comment prefixes",
+        "description": "Searched besides #, // and /*, separated by spaces, such as -- ; %. Each is 1 to 8 ASCII characters; at most 8.",
+        "type": "string",
+        "default": "",
+        "maxLength": 80,
+        "placeholder": "-- ; %"
+      },
+      {
+        "key": "markerWord",
+        "title": "Custom marker word",
+        "description": "Searched besides shortcut and ponytail, such as TODO. Letters, digits, _ and -, at most 32.",
+        "type": "string",
+        "default": "",
+        "maxLength": 32,
+        "placeholder": "TODO"
+      }
     ]
   },
   "capabilities": [
     {
       "kind": "workspace:read"
+    },
+    {
+      "kind": "settings:own"
     }
   ]
 }
