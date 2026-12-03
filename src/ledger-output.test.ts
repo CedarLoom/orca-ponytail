@@ -63,3 +63,16 @@ void test('cuts the text at the first comment end after the marker word', () => 
 
   assert.deepEqual(files, [{ file: 'a.c', rows: [{ line: 9, ceiling: 'no retry', upgrade: 'add one past 3 failures', probableFalseHit: false }] }])
 })
+
+void test('keeps a */ inside a line comment, such as a glob', () => {
+  const stdout =
+    'a.ts\u00001\u0000// shortcut: walks src/**/*.ts by hand, use a glob library past 1k files\n' +
+    'a.py\u00002\u0000# shortcut: lists **/*.py with os.walk, use pathlib when it gets slow\n'
+
+  const files = parseLedger(stdout, '(#|//|/[*]) ?(shortcut|ponytail):')
+
+  assert.deepEqual(files, [
+    { file: 'a.ts', rows: [{ line: 1, ceiling: 'walks src/**/*.ts by hand', upgrade: 'use a glob library past 1k files', probableFalseHit: false }] },
+    { file: 'a.py', rows: [{ line: 2, ceiling: 'lists **/*.py with os.walk', upgrade: 'use pathlib when it gets slow', probableFalseHit: false }] }
+  ])
+})

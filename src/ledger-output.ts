@@ -31,7 +31,9 @@ function rowOf(marker: Marker, regex: RegExp): LedgerRow {
   const match = regex.exec(marker.text)
   if (match === null) throw new Error(`No marker found in ${marker.file}:${marker.line}`)
   // shortcut: the `-->` after a user prefix `<!--` stays in the text (only `*/` is cut), cut it too when someone uses that prefix
-  const body = (marker.text.slice(match.index + match[0].length).split('*/', 1)[0] ?? '').trim()
+  const rest = marker.text.slice(match.index + match[0].length)
+  // Only a block comment ends at its first `*/`; in a line comment a `*/` is text, such as a glob.
+  const body = (match[1]?.includes('/*') ? (rest.split('*/', 1)[0] ?? '') : rest.replace(/\*\/$/, '')).trim()
   const comma = body.indexOf(',')
   if (comma < 0) return { line: marker.line, ceiling: body, upgrade: '', probableFalseHit: true }
   return {
