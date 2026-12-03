@@ -1,7 +1,7 @@
 // Runs the worker's activate(orca) over a mock host, with a recorded workspace list and recorded
 // git grep output in place of git.
 import type { HostResult } from 'orca/host'
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { JsonValue } from 'orca/worker'
 import { createLedgerRunner, type ExecFile } from './ledger-command'
 import { NOW, WORKSPACES } from './ledger-fixtures'
@@ -14,6 +14,8 @@ type Setup = {
   focus: HostResult<'workspace.readContext'>
   list?: HostResult<'workspace.list'>
   settings?: Record<string, JsonValue>
+  /** More host answers, such as a failing `settings.get`. */
+  results?: Record<string, unknown>
   /** git's answer; `hang`: the read ends only when its signal aborts. */
   git?: { stdout: string } | 'hang'
 }
@@ -35,7 +37,7 @@ async function start(setup: Setup) {
   }
   const worker = createWorker({ run: createLedgerRunner(execFile), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 50 } })
   const host = mockHost({
-    results: { 'workspace.readContext': () => setup.focus, 'workspace.list': setup.list ?? WORKSPACES },
+    results: { 'workspace.readContext': () => setup.focus, 'workspace.list': setup.list ?? WORKSPACES, ...setup.results },
     settings: setup.settings ?? {}
   })
   const mounted = await mountWorker({ default: worker.activate }, { host })
@@ -98,6 +100,20 @@ void test('searches with the default pattern and names the problems when both se
     'Extra comment prefixes not used: give up to 8, separated by spaces, each 1 to 8 ASCII characters.',
     'Custom marker word not used: give letters, digits, _ or -, at most 32.'
   ])
+  assert.deepEqual(ran, [{ cwd: '/work/notes', pattern: '(#|//|/[*]) ?(shortcut|ponytail):' }])
+})
+
+void test('searches with the default pattern and names the problem when the settings cannot be read', async () => {
+  const { mounted, ran } = await start({
+    focus: focusOn('f-notes', 'notes'),
+    results: {
+      'settings.get': () => {
+        throw hostError('unavailable', 'settings store is unavailable')
+      }
+    }
+  })
+  const answer = await mounted.request('ponytail.ledger')
+  assert.deepEqual(answer.ok ? answer.settingsProblems : answer, ['Search settings not read, the default search is used: settings store is unavailable'])
   assert.deepEqual(ran, [{ cwd: '/work/notes', pattern: '(#|//|/[*]) ?(shortcut|ponytail):' }])
 })
 

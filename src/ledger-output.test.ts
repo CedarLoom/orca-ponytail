@@ -40,3 +40,26 @@ void test('finds the marker with the pattern git searched, so a custom prefix an
     ]
   })
 })
+
+void test('marks a key combination as a probable false hit, but not debt that names cmd-line, keyboard or keystroke', () => {
+  const stdout =
+    'cli.ts\u00001\u0000// shortcut: parses the cmd-line flags by hand, use a parser past 5 flags\n' +
+    'cli.ts\u00002\u0000// shortcut: no keyboard trap in the dialog, add one before the audit\n' +
+    'cli.ts\u00003\u0000// shortcut: saves on every keystroke, debounce when saves get slow\n' +
+    'cli.ts\u00004\u0000// shortcut: Cmd-K opens the palette, Esc closes it\n'
+
+  const [file] = parseLedger(stdout, '(#|//|/[*]) ?(shortcut|ponytail):')
+
+  assert.deepEqual(
+    file?.rows.map((row) => row.probableFalseHit),
+    [false, false, false, true]
+  )
+})
+
+void test('cuts the text at the first comment end after the marker word', () => {
+  const stdout = 'a.c\u00009\u0000/* shortcut: no retry, add one past 3 failures */ call(); /* done */\n'
+
+  const files = parseLedger(stdout, '(#|//|/[*]) ?(shortcut|ponytail):')
+
+  assert.deepEqual(files, [{ file: 'a.c', rows: [{ line: 9, ceiling: 'no retry', upgrade: 'add one past 3 failures', probableFalseHit: false }] }])
+})

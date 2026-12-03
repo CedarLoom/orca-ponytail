@@ -5,7 +5,7 @@ An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused wo
 ## What it shows
 
 - The `shortcut:` and `ponytail:` comments of the focused workspace (the Git worktree or folder selected in Orca's sidebar), grouped by file. Ponytail's convention is `shortcut: <ceiling>, <upgrade path>`, so each row reads `<file>:<line>, ceiling: <ceiling>, upgrade: <upgrade>`, split at the first comma.
-- `no-trigger` in place of the upgrade when nothing follows the comma.
+- `no-trigger` in place of the upgrade when nothing follows the comma, or when the row has no comma.
 - `probable false hit` on a row with no comma, or with the words of a keyboard shortcut note (such as `Ctrl+S` or `hotkey`). The row stays in the ledger and in the counts.
 - Per file and at the end, the count of markers and of those with no trigger: `7 markers, 3 with no trigger.`, or `No shortcut debt. Clean ledger.`
 - The default Ponytail level and where it comes from: the environment variable `PONYTAIL_DEFAULT_MODE`, `defaultMode` in Ponytail's `config.json`, or Ponytail's default `full`.

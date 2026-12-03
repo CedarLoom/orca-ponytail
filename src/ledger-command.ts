@@ -39,9 +39,11 @@ function prefixesOf(value: JsonValue | undefined): string[] | undefined {
 
 /** The setting `markerWord` as a pattern part; undefined when it is not valid. */
 function wordOf(value: JsonValue | undefined): string[] | undefined {
-  if (value === undefined || value === '') return []
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(value)) return undefined
-  return [value]
+  if (value === undefined) return []
+  if (typeof value !== 'string') return undefined
+  const word = value.trim()
+  if (word === '') return []
+  return /^[A-Za-z0-9_-]{1,32}$/.test(word) ? [word] : undefined
 }
 
 /** Ponytail's pattern with the valid settings added; an invalid setting is left out and named in `problems`. */

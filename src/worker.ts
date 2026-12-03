@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { HostResult } from 'orca/host'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { createLedgerRunner, searchOf, type RunLedger } from './ledger-command'
+import { createLedgerRunner, searchOf, type RunLedger, type Search } from './ledger-command'
 import { parseLedger } from './ledger-output'
 import { readLevel } from './ponytail-level'
 import type { Focus, LedgerAnswer, Level, WorkspaceLedger } from './protocol'
@@ -56,10 +56,19 @@ async function focusOf(orca: OrcaWorkerApi, pattern: string, deps: WorkerDeps, r
   return readRow(row, pattern, deps, request)
 }
 
+/** The search of the plugin's settings; settings Orca cannot read leave the default search and a problem. */
+async function searchOfSettings(orca: OrcaWorkerApi): Promise<Search> {
+  try {
+    return searchOf(await orca.settings.get())
+  } catch (error) {
+    return { pattern: searchOf({}).pattern, problems: [`Search settings not read, the default search is used: ${message(error)}`] }
+  }
+}
+
 async function ledger(orca: OrcaWorkerApi, deps: WorkerDeps, request: AbortSignal): Promise<LedgerAnswer> {
   try {
     const level = await deps.readLevel()
-    const { pattern, problems } = searchOf(await orca.settings.get())
+    const { pattern, problems } = await searchOfSettings(orca)
     const focus = await focusOf(orca, pattern, deps, request)
     return { ok: true, level, settingsProblems: problems, focus, fetchedAt: deps.now() }
   } catch (error) {

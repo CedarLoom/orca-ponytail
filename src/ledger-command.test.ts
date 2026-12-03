@@ -43,6 +43,8 @@ void test('adds valid settings to the pattern, quoted, and leaves out each inval
     [{}, { pattern: '(#|//|/[*]) ?(shortcut|ponytail):', problems: [] }],
     [{ commentPrefixes: '', markerWord: '' }, { pattern: '(#|//|/[*]) ?(shortcut|ponytail):', problems: [] }],
     [{ commentPrefixes: '-- %', markerWord: 'TODO' }, { pattern: '(#|//|/[*]|--|%) ?(shortcut|ponytail|TODO):', problems: [] }],
+    [{ markerWord: ' TODO ' }, { pattern: '(#|//|/[*]) ?(shortcut|ponytail|TODO):', problems: [] }],
+    [{ markerWord: '  ' }, { pattern: '(#|//|/[*]) ?(shortcut|ponytail):', problems: [] }],
     [{ commentPrefixes: ' ^.[$()|*   +?{\\ ' }, { pattern: '(#|//|/[*]|\\^\\.\\[\\$\\(\\)\\|\\*|\\+\\?\\{\\\\) ?(shortcut|ponytail):', problems: [] }],
     [{ commentPrefixes: 'a b c d e f g h i', markerWord: 'TODO' }, { pattern: '(#|//|/[*]) ?(shortcut|ponytail|TODO):', problems: [prefixes] }],
     [{ commentPrefixes: '123456789' }, { pattern: '(#|//|/[*]) ?(shortcut|ponytail):', problems: [prefixes] }],

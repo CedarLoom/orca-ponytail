@@ -4,9 +4,10 @@ import type { LedgerFile, LedgerRow } from './protocol'
 
 type Marker = { file: string; line: number; text: string }
 
-/** Key combinations, Mac key symbols and words of a note about a keyboard shortcut, not a deferral. */
+/** Key combinations, Mac key symbols and words of a note about a keyboard shortcut, not a deferral.
+ *  After `ctrl-` or `cmd-` only one key name counts, so `cmd-line` stays debt. */
 const KEYBOARD =
-  /\b(?:ctrl|cmd)\s*-\s*\S|\b(?:ctrl|cmd|alt|shift|option|meta)\s*\+\s*\S|[⌘⌥⇧⌃]|\b(?:keyboard|hotkeys?|keybindings?|keystrokes?)\b/i
+  /\b(?:ctrl|cmd)\s*-\s*(?:[a-z0-9]|f[1-9][0-9]?|alt|shift|option|enter|return|esc|escape|tab|space|delete|backspace)\b|\b(?:ctrl|cmd|alt|shift|option|meta)\s*\+\s*\S|[⌘⌥⇧⌃]|\b(?:hotkeys?|keybindings?)\b/i
 
 /** Reads the records in sequence, so a newline in a path cannot split one; a malformed record throws. */
 function parseMarkers(stdout: string): Marker[] {
@@ -30,10 +31,7 @@ function rowOf(marker: Marker, regex: RegExp): LedgerRow {
   const match = regex.exec(marker.text)
   if (match === null) throw new Error(`No marker found in ${marker.file}:${marker.line}`)
   // shortcut: the `-->` after a user prefix `<!--` stays in the text (only `*/` is cut), cut it too when someone uses that prefix
-  const body = marker.text
-    .slice(match.index + match[0].length)
-    .replace(/\*\/$/, '')
-    .trim()
+  const body = (marker.text.slice(match.index + match[0].length).split('*/', 1)[0] ?? '').trim()
   const comma = body.indexOf(',')
   if (comma < 0) return { line: marker.line, ceiling: body, upgrade: '', probableFalseHit: true }
   return {

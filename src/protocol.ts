@@ -2,7 +2,7 @@
 
 /**
  * One marker comment `<marker>: <ceiling>, <upgrade path>`: its 1-based line, the text before the
- * first comma and the text after it. `upgrade` is '' when nothing follows the comma (no-trigger).
+ * first comma and the text after it. `upgrade` is '' when nothing follows the comma or there is none (no-trigger).
  * `probableFalseHit`: no comma, or words of a keyboard shortcut note; the row still counts.
  */
 export type LedgerRow = { line: number; ceiling: string; upgrade: string; probableFalseHit: boolean }
