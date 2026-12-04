@@ -1,6 +1,7 @@
 # Bots
 
 The Orca bots that work a project's labeled issues, and the steps the setup skill of cl-repo takes for them. A project is one or more repositories that one project bot works with one queue. Each of its repositories' `docs/agents/bots.md` is this file up to its Setup section, with `cedarloom`, `orca-ponytail` and `CedarLoom/orca-ponytail` filled. Each other `<...>` path stays a placeholder there and is filled, as an absolute path, only in the bot homes:
+
 - `ORCA`: the Orca executable; `<skill folder>`: the `coordinate` skill folder of the installed cl-orchestration plugin; `<maintain folder>`: the `maintain` skill folder of the installed cl-repo plugin.
 - `cedarloom`: the project's name, its repository's name for a project of one repository; `orca-ponytail`: a repository's name; `CedarLoom/orca-ponytail`: what `git remote get-url origin` names.
 - `<home>`: a bot's home, the folder Orca made for it; `<project home>`: the project bot's; `<clone>`: `<project home>/orca-ponytail`, the project bot's checkout of a repository; `<clones>`: every `<clone>` of the project, in the order of the list.
@@ -11,7 +12,7 @@ The Orca bots that work a project's labeled issues, and the steps the setup skil
 ## The bots
 
 | Bot | Name | Does | Look (mascot, color; unverified) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Project bot | `cl-cedarloom` | picks issues across the project's repositories, plans, builds and fixes them in chats of its own, one plan, build or fix per chat, each fix and build reviewed in its chat's review loop ([bot-builder.md](bot-builder.md)); posts the approval, starts the re-check of a critical head, routes pull request events, merges through `merge.mjs`; runs the weekly maintenance, the security alert triage and the planner chats with the owner ([bot-planner.md](bot-planner.md)) | A1, `#2E6B4F` |
 | Cleanup | `cl-cleanup` | one per machine: a daily pass over what is done, a disk report and a weekly delete batch the owner answers once ([bot-cleanup.md](bot-cleanup.md)) | F1, `#7A6A3A` |
 
@@ -24,6 +25,7 @@ A bot starts from an Orca bot template only when its duty is Orca-specific and t
 ## Bot homes
 
 Per bot:
+
 - `<home>/SOUL.md`: the purpose line Create bot wrote, then `<skill folder>/SOUL.md`, the brief every run reads. An update compares it with the installed brief and proposes the difference.
 - `<home>/.claude/settings.json`, written from the templates in `bot-settings.json` by `node <skill folder>/bot-settings.mjs project|cleanup <home> --other <other home>... --lock <host lock folder>`, with an `--other` for each other bot home, every repository's project bot included, and a `--keep <plugin>@<marketplace>` for each installed plugin the user keeps on the bots and an `--off` for each other installed plugin but cl-workflow, cl-orchestration and cl-skills (a cl-workflow dependency); `--check` first writes nothing and exits 0 only when the file is what it would write. Every bot runs only these and the kept plugins. The cleanup bot gets no web or MCP tools, and its file tools no writes to its home's instruction or settings files, to another home or to the host lock folder. The project bot's file tools write none of its `SOUL.md`, `MEMORY.md`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, `.claude/`, `pre-merge.json`, `repositories.json` and `<host lock folder>/host.json`, and none of the instruction files of its `clones/`, `checkouts/` and `results/`; the role guard asks before its `approval.mjs apply --card`, the owner's OK on a goal card ([bot-planner.md](bot-planner.md)). The rules cover the file tools only, and `Bash(gh pr merge *)` is a backstop (`gh api` passes it): only the isolated environment the bots run in bounds their shell commands, so run them only on a dedicated machine or VM you can restore, or in a dev container, with scoped tokens: the project bot's gh login a fine-grained token with only the listed repositories selected. The owner selects a new repository for that token, the Orca GitHub connector and the Orca GitHub app by hand before answering its `repositories` question ([New repositories](bot-upkeep.md#new-repositories)); a new private repository shows to the bot only once it is selected for the token.
 - The cleanup bot's home: an empty `<home>/state/`, no clone or results.
