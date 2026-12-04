@@ -1,8 +1,16 @@
-// Reads the output of the command in src/ledger-command.ts: one `path NUL line NUL text LF` record per match.
-import type { Marker } from './protocol'
+// Reads the output of the command in src/ledger-command.ts (one `path NUL line NUL text LF` record
+// per match) and the comment grammar of Ponytail's convention, `<marker>: <ceiling>, <upgrade path>`.
+import type { LedgerFile, LedgerRow } from './protocol'
+
+type Marker = { file: string; line: number; text: string }
+
+/** Key combinations, Mac key symbols and words of a note about a keyboard shortcut, not a deferral.
+ *  After `ctrl-` or `cmd-` only one key name counts, so `cmd-line` stays debt. */
+const KEYBOARD =
+  /\b(?:ctrl|cmd)\s*-\s*(?:[a-z0-9]|f[1-9][0-9]?|alt|shift|option|enter|return|esc|escape|tab|space|delete|backspace)\b|\b(?:ctrl|cmd|alt|shift|option|meta)\s*\+\s*\S|[⌘⌥⇧⌃]|\b(?:hotkeys?|keybindings?)\b/i
 
 /** Reads the records in sequence, so a newline in a path cannot split one; a malformed record throws. */
-export function parseMarkers(stdout: string): Marker[] {
+function parseMarkers(stdout: string): Marker[] {
   const markers: Marker[] = []
   let at = 0
   while (at < stdout.length) {
@@ -16,4 +24,34 @@ export function parseMarkers(stdout: string): Marker[] {
     at = textEnd + 1
   }
   return markers
+}
+
+/** Splits the text after the marker at its first comma; a match git found and `marker` misses throws. */
+function rowOf(marker: Marker, regex: RegExp): LedgerRow {
+  const match = regex.exec(marker.text)
+  if (match === null) throw new Error(`No marker found in ${marker.file}:${marker.line}`)
+  // shortcut: the `-->` after a user prefix `<!--` stays in the text (only `*/` is cut), cut it too when someone uses that prefix
+  const rest = marker.text.slice(match.index + match[0].length)
+  // Only a block comment ends at its first `*/`; in a line comment a `*/` is text, such as a glob.
+  const body = (match[1]?.includes('/*') ? (rest.split('*/', 1)[0] ?? '') : rest.replace(/\*\/$/, '')).trim()
+  const comma = body.indexOf(',')
+  if (comma < 0) return { line: marker.line, ceiling: body, upgrade: '', probableFalseHit: true }
+  return {
+    line: marker.line,
+    ceiling: body.slice(0, comma).trim(),
+    upgrade: body.slice(comma + 1).trim(),
+    probableFalseHit: KEYBOARD.test(body)
+  }
+}
+
+/** The ledger in `stdout`, grouped by file in git's order; `pattern` is the one git searched with. */
+export function parseLedger(stdout: string, pattern: string): LedgerFile[] {
+  const regex = new RegExp(pattern)
+  const files = new Map<string, LedgerRow[]>()
+  for (const marker of parseMarkers(stdout)) {
+    const rows = files.get(marker.file) ?? []
+    rows.push(rowOf(marker, regex))
+    files.set(marker.file, rows)
+  }
+  return [...files].map(([file, rows]) => ({ file, rows }))
 }

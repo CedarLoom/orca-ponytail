@@ -1,18 +1,19 @@
-// The plugin's worker: answers the panel's `ponytail.ledger` request with the `shortcut:` and
-// `ponytail:` comments of every local workspace Orca lists and the default Ponytail level. It only
-// reads: one git command (src/ledger-command.ts) and Ponytail's config file.
+// The plugin's worker: answers the panel's `ponytail.ledger` request with the debt ledger of the
+// focused workspace (its `shortcut:` and `ponytail:` comments, split into ceiling and upgrade) and
+// the default Ponytail level. It only reads: one git command (src/ledger-command.ts), the plugin's
+// settings and Ponytail's config file.
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { HostResult } from 'orca/host'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { createLedgerRunner, type RunLedger } from './ledger-command'
-import { parseMarkers } from './ledger-output'
+import { createLedgerRunner, searchOf, type RunLedger, type Search } from './ledger-command'
+import { parseLedger } from './ledger-output'
 import { readLevel } from './ponytail-level'
-import type { LedgerAnswer, Level, WorkspaceLedger } from './protocol'
+import type { Focus, LedgerAnswer, Level, WorkspaceLedger } from './protocol'
 
-/** `workspaceMs` caps one workspace's read, `totalMs` the whole answer. */
-export type Limits = { workspaceMs: number; totalMs: number }
+/** `workspaceMs` caps the read of the focused workspace. */
+export type Limits = { workspaceMs: number }
 
 export type WorkerDeps = {
   run: RunLedger
@@ -28,43 +29,48 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-async function readRow(row: WorkspaceRow, run: RunLedger, signal: AbortSignal): Promise<WorkspaceLedger> {
-  const { id, name, path } = row
+/** A row on another host has a path on that machine: a local git would read the wrong folder or none. */
+async function readRow(row: WorkspaceRow, pattern: string, deps: WorkerDeps, request: AbortSignal): Promise<WorkspaceLedger> {
+  const { id, name, path, hostId } = row
+  if (hostId !== null && hostId !== 'local') return { id, name, path, state: 'remote', hostId }
+  // Not AbortSignal.timeout: its timer does not keep the process alive, so the limit could never fire.
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(), deps.limits.workspaceMs)
   try {
-    return { id, name, path, state: 'read', markers: parseMarkers(await run(path, signal)) }
+    const stdout = await deps.run(path, pattern, AbortSignal.any([request, limit.signal]))
+    return { id, name, path, state: 'read', files: parseLedger(stdout, pattern) }
   } catch (error) {
     return { id, name, path, state: 'failed', error: message(error) }
+  } finally {
+    clearTimeout(timer)
   }
 }
 
-/** A row on another host has a path on that machine: a local git would read the wrong folder or none. */
-function nextRow(row: WorkspaceRow, deps: WorkerDeps, request: AbortSignal, deadline: number): Promise<WorkspaceLedger> {
-  const { id, name, path, hostId } = row
-  if (hostId !== null && hostId !== 'local') return Promise.resolve({ id, name, path, state: 'remote', hostId })
-  const remaining = deadline - deps.now()
-  if (remaining <= 0 || request.aborted) return Promise.resolve({ id, name, path, state: 'not-read' })
-  // Not AbortSignal.timeout: its timer does not keep the process alive, so the limit could never fire.
-  const limit = new AbortController()
-  const timer = setTimeout(() => limit.abort(), Math.min(deps.limits.workspaceMs, remaining))
-  return readRow(row, deps.run, AbortSignal.any([request, limit.signal])).finally(() => clearTimeout(timer))
+/** The focused workspace is the `workspace.list` row whose id readContext names. */
+async function focusOf(orca: OrcaWorkerApi, pattern: string, deps: WorkerDeps, request: AbortSignal): Promise<Focus> {
+  const context = await orca.host.call('workspace.readContext', undefined)
+  if (context === null) return { state: 'none' }
+  const { workspaces, truncated } = await orca.host.call('workspace.list', undefined)
+  const row = workspaces.find((candidate) => candidate.id === context.workspaceId)
+  if (row === undefined) return { state: 'unlisted', name: context.displayName, truncated }
+  return readRow(row, pattern, deps, request)
 }
 
-/** One workspace after the other, so the git searches do not compete for the disk. */
-function readInTurn(rows: readonly WorkspaceRow[], deps: WorkerDeps, request: AbortSignal): Promise<WorkspaceLedger[]> {
-  const deadline = deps.now() + deps.limits.totalMs
-  const first: Promise<WorkspaceLedger[]> = Promise.resolve([])
-  return rows.reduce(async (previous, row) => {
-    const done = await previous
-    return [...done, await nextRow(row, deps, request, deadline)]
-  }, first)
+/** The search of the plugin's settings; settings Orca cannot read leave the default search and a problem. */
+async function searchOfSettings(orca: OrcaWorkerApi): Promise<Search> {
+  try {
+    return searchOf(await orca.settings.get())
+  } catch (error) {
+    return { pattern: searchOf({}).pattern, problems: [`Search settings not read, the default search is used: ${message(error)}`] }
+  }
 }
 
 async function ledger(orca: OrcaWorkerApi, deps: WorkerDeps, request: AbortSignal): Promise<LedgerAnswer> {
   try {
     const level = await deps.readLevel()
-    const { workspaces, truncated } = await orca.host.call('workspace.list', undefined)
-    const read = await readInTurn(workspaces, deps, request)
-    return { ok: true, level, workspaces: read, truncated, fetchedAt: deps.now() }
+    const { pattern, problems } = await searchOfSettings(orca)
+    const focus = await focusOf(orca, pattern, deps, request)
+    return { ok: true, level, settingsProblems: problems, focus, fetchedAt: deps.now() }
   } catch (error) {
     return { ok: false, error: message(error) }
   }
@@ -83,7 +89,7 @@ const worker = createWorker({
   readLevel: () =>
     readLevel({ env: process.env, platform: process.platform, homedir: homedir(), readFile: (path) => readFile(path, 'utf8') }),
   now: () => Date.now(),
-  limits: { workspaceMs: 15_000, totalMs: 100_000 }
+  limits: { workspaceMs: 15_000 }
 })
 
 export default worker.activate
