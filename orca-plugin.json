@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ponytail",
   "name": "Ponytail",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lists the shortcut: and ponytail: comments of the focused workspace as the Ponytail debt ledger (file, line, ceiling, upgrade) and shows the Ponytail level new sessions start at. Read only.",
   "license": "MIT",
   "engines": {
