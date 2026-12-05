@@ -7,7 +7,7 @@ type Marker = { file: string; line: number; text: string }
 /** Key combinations, Mac key symbols and words of a note about a keyboard shortcut, not a deferral.
  *  After `ctrl-` or `cmd-` only one key name counts, so `cmd-line` stays debt. */
 const KEYBOARD =
-  /\b(?:ctrl|cmd)\s*-\s*(?:[a-z0-9]|f[1-9][0-9]?|alt|shift|option|enter|return|esc|escape|tab|space|delete|backspace)\b|\b(?:ctrl|cmd|alt|shift|option|meta)\s*\+\s*\S|[⌘⌥⇧⌃]|\b(?:hotkeys?|keybindings?)\b/i
+  /\b(?:ctrl|cmd)\s*-\s*(?:[a-z0-9]|f[1-9][0-9]?|alt|shift|option|enter|return|esc|escape|tab|space|delete|backspace)\b|\b(?:ctrl|cmd|alt|shift|option|meta)\s*\+\s*\S|[\u2318\u2325\u21E7\u2303]|\b(?:hotkeys?|keybindings?)\b/i
 
 /** Reads the records in sequence, so a newline in a path cannot split one; a malformed record throws. */
 function parseMarkers(stdout: string): Marker[] {

@@ -1,6 +1,6 @@
 name: Checks
 
-# `checks` is the required check.
+# The required checks are `checks / checks` and `checks / dependency-review`; the jobs are in the reusable workflow.
 on:
   push:
     branches: [main]
@@ -15,66 +15,6 @@ concurrency:
 jobs:
   checks:
     if: github.repository == 'CedarLoom/orca-ponytail'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    uses: CedarLoom/.github/.github/workflows/reusable-orca-plugin-checks.yml@369eb97bc09399c3986bd7550fa49c580804f29c # v1.0.0
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          version: 1.31.1
-          advanced-security: false
-          inputs: .github
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22.23.4
-      - name: Install
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      # Files and rules in .markdownlint-cli2.jsonc.
-      - name: Markdown lint
-        run: npx markdownlint-cli2
-      # The Orca CLI from the Linux package of the release, checked against its published SHA-256 and bumped by hand. Only
-      # the CLI, its modules and the plugin runtime and typings are unpacked; the CLI runs on the Node.js above. The engines range in
-      # orca-plugin.json stays at or below this version.
-      - name: Install the Orca CLI
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ORCA_VERSION: 1.4.283
-          ORCA_SHA256: 9e30595084a9ac6fca018fe3679766567c76bf8d0b1bbde40ed1b0f02b98ecab
-        run: |
-          cd "$RUNNER_TEMP"
-          deb="orca-ide_${ORCA_VERSION}_amd64.deb"
-          gh release download "v$ORCA_VERSION" --repo stablyai/orca --pattern "$deb"
-          echo "$ORCA_SHA256  $deb" | sha256sum -c -
-          mkdir orca bin
-          dpkg-deb --fsys-tarfile "$deb" | tar -x -C orca ./opt/Orca/resources/app.asar.unpacked ./opt/Orca/resources/node_modules ./opt/Orca/resources/plugins
-          printf '#!/bin/sh\nexec node "%s" "$@"\n' "$RUNNER_TEMP/orca/opt/Orca/resources/app.asar.unpacked/out/cli/index.js" > bin/orca
-          chmod +x bin/orca
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      # The typings are generated into .orca/types (ignored by Git) for the Orca version above.
-      - name: Typecheck
-        run: orca plugin types . && npm run typecheck
-      # Oxlint with type-aware rules: reads the typings above.
-      - name: Lint
-        run: npm run lint
-      - name: orca plugin validate
-        run: orca plugin validate .
-      - name: orca plugin check
-        run: orca plugin check .
-      - name: orca plugin test
-        run: orca plugin test .
-
-  dependency-review:
-    if: github.repository == 'CedarLoom/orca-ponytail' && github.event_name == 'pull_request' && !github.event.repository.private
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
-          fail-on-scopes: runtime, development, unknown
