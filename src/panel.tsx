@@ -102,7 +102,7 @@ function ScanState({ scan }: { scan: Scan }) {
     <Stack gap="xs">
       {scan.stale ? (
         <Callout tone="warning" title="Out of date">
-          HEAD, a file or the search changed since this scan. Refresh rescans the changed files.
+          HEAD or a file changed since this scan. Refresh rescans the changed files.
         </Callout>
       ) : null}
       {scan.commit === null ? <Note text="Not a Git folder with commits: changes are not tracked, and Refresh rescans the whole folder." /> : null}

@@ -12,7 +12,7 @@ export type LedgerFile = { file: string; rows: LedgerRow[] }
 
 /**
  * A ledger as scanned at `scannedAt` (milliseconds since the epoch), when HEAD named `commit` (null
- * outside Git or before the first commit). `stale`: HEAD, a file or the search changed since.
+ * outside Git or before the first commit). `stale`: HEAD or a file changed since, or may have.
  * `cacheProblem`: why the ledger could not be read from or kept in the plugin's storage.
  */
 export type Scan = { files: LedgerFile[]; commit: string | null; scannedAt: number; stale: boolean; cacheProblem?: string }

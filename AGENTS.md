@@ -21,7 +21,7 @@ CI runs these, actionlint and `reuse lint` through `.github/workflows/checks.yml
 - The manifest declares only the capabilities a feature uses; a new capability names its reason in the pull request.
 - The worker only reads the workspace: `git` runs through `execFile` with the fixed argument lists in `src/ledger-command.ts`, never through a shell, and only in a local workspace folder. It writes only to the plugin's own storage.
 - The Ponytail level is read, never written.
-- Text from files (comment lines, paths) goes into text props only, never into `Markdown`, a URL or a command line.
+- Text from files (comment lines, paths) goes into text props only, never into `Markdown`, a URL or a command line. The one exception: `src/ledger-command.ts` passes paths git printed to `git grep` as literal pathspecs after `--`.
 - Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `git`.
 - Pull request titles follow Conventional Commits (`feat:`, `fix:`, `chore:` ...): main is squash-merged and release-please builds the changelog, the `vX.Y.Z` tag and the version in `orca-plugin.json` from them.
 - Every action and reusable workflow is pinned to a full commit SHA with its version comment; each job gets the least `permissions` it needs.

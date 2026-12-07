@@ -9,14 +9,15 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { HostResult } from 'orca/host'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { cacheKey, cacheOf, merge, stampsOf, type LedgerCache } from './ledger-cache'
+import { cacheKey, cacheOf, isStale, merge, stampsOf, type LedgerCache } from './ledger-cache'
 import { createGit, searchOf, type Git, type Search } from './ledger-command'
 import { parseLedger } from './ledger-output'
 import { readLevel } from './ponytail-level'
 import type { Focus, LedgerAnswer, LedgerFile, Level, Scan, WorkspaceLedger } from './protocol'
 
-/** `workspaceMs` caps the read of the focused workspace; past `rescanFiles` changed files a refresh scans in full. */
-export type Limits = { workspaceMs: number; rescanFiles: number }
+/** `workspaceMs` caps the read of the focused workspace. Past `rescanChars` characters of changed
+ *  paths a refresh scans in full: they go on one command line, which Windows caps at 32,767. */
+export type Limits = { workspaceMs: number; rescanChars: number }
 
 export type WorkerDeps = {
   git: Git
@@ -60,7 +61,8 @@ async function changesSince(job: Job, cache: LedgerCache | null, head: string | 
   if (!(await deps.git.isAncestor(path, cache.commit, signal))) return null
   // The files dirty at the last scan may be clean now and so missing from the diff.
   const changed = new Set([...(await deps.git.changedSince(path, cache.commit, signal)), ...cache.dirty.map(([file]) => file)])
-  return changed.size > deps.limits.rescanFiles ? null : [...changed]
+  const names = [...changed]
+  return names.join(' ').length > deps.limits.rescanChars ? null : names
 }
 
 async function scanFiles(job: Job, cache: LedgerCache | null, head: string | null): Promise<LedgerFile[]> {
@@ -80,13 +82,14 @@ async function readLedger(job: Job): Promise<Scan> {
   // Taken before the scan: a file that changes during it reads as stale next time, never as current.
   const dirty = head === null ? [] : await stampsOf(path, await deps.git.changedSince(path, 'HEAD', signal))
   if (!job.scan && cache !== null) {
-    const stale = cache.commit !== head || JSON.stringify(cache.dirty) !== JSON.stringify(dirty)
+    const stale = isStale(cache, head, dirty)
     const { files, commit, scannedAt } = cache
     return { files, commit, scannedAt, stale, ...(read.problem === undefined ? {} : { cacheProblem: read.problem }) }
   }
   const files = await scanFiles(job, cache, head)
   const next: LedgerCache = { version: 1, pattern: job.pattern, commit: head, dirty, scannedAt: deps.now(), files }
-  const problem = read.problem ?? (await writeCache(job, next))
+  const written = await writeCache(job, next)
+  const problem = read.problem ?? written
   return { files, commit: head, scannedAt: next.scannedAt, stale: false, ...(problem === undefined ? {} : { cacheProblem: problem }) }
 }
 
@@ -150,7 +153,7 @@ const worker = createWorker({
   readLevel: () =>
     readLevel({ env: process.env, platform: process.platform, homedir: homedir(), readFile: (path) => readFile(path, 'utf8') }),
   now: () => Date.now(),
-  limits: { workspaceMs: 15_000, rescanFiles: 500 }
+  limits: { workspaceMs: 15_000, rescanChars: 20_000 }
 })
 
 export default worker.activate

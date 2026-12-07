@@ -30,6 +30,8 @@ export type Git = {
  *  `-e` makes the pattern after it a pattern, never an option. */
 const LEDGER_ARGS: readonly string[] = ['grep', '--no-index', '--exclude-standard', '--color=never', '-n', '-I', '-z', '-E', '-e']
 const MAX_OUTPUT_BYTES = 1024 * 1024
+/** File name lists: a folder of many untracked files stays readable. */
+const MAX_NAMES_BYTES = 16 * 1024 * 1024
 const COMMIT = /^(?:HEAD|[0-9a-f]{40}|[0-9a-f]{64})$/
 
 /** The pattern of `git grep -E` and of the parser, and why a setting was left out of it. */
@@ -72,19 +74,19 @@ type Exit = { code: number; stdout: string; stderr: string }
 function failureText(error: ExecFileException): string {
   if (error.code === 'ENOENT') return 'git was not found on PATH, or the folder does not exist'
   if (error.name === 'AbortError') return 'stopped: the read took longer than its time limit'
-  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'git printed more than 1 MiB'
+  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'git printed more than its output limit'
   return error.message
 }
 
 /** Resolves with any exit code; rejects when git did not run to its end. */
 function runner(execFile: ExecFile) {
-  return (cwd: string, args: readonly string[], signal: AbortSignal) =>
+  return (cwd: string, args: readonly string[], signal: AbortSignal, maxBuffer = MAX_OUTPUT_BYTES) =>
     new Promise<Exit>((resolve, reject) => {
       if (!isAbsolute(cwd)) {
         reject(new Error(`Not an absolute path: ${cwd}`))
         return
       }
-      const options = { cwd, signal, shell: false, maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8', windowsHide: true } as const
+      const options = { cwd, signal, shell: false, maxBuffer, encoding: 'utf8', windowsHide: true } as const
       execFile('git', args, options, (error, stdout, stderr) => {
         if (error === null) resolve({ code: 0, stdout, stderr })
         else if (typeof error.code === 'number') resolve({ code: error.code, stdout, stderr })
@@ -126,9 +128,12 @@ export function createGit(execFile: ExecFile): Git {
     },
     changedSince: async (cwd, commit, signal) => {
       checkCommit(commit)
-      // --no-renames: a renamed file is its old and its new name, so the rows of the old one go.
-      const diff = await run(cwd, ['diff', '--name-only', '--no-renames', '--no-ext-diff', '--relative', '-z', commit, '--'], signal)
-      const untracked = await run(cwd, ['ls-files', '--others', '--exclude-standard', '-z'], signal)
+      // diff-index, not diff: porcelain diff refreshes and rewrites .git/index. A file whose index
+      // entry is only out of date counts as changed. --no-renames: a renamed file is its old and its
+      // new name, so the rows of the old one go.
+      const diff = await run(cwd, ['diff-index', '--name-only', '--no-renames', '--relative', '-z', commit, '--'], signal, MAX_NAMES_BYTES)
+      // An untracked nested repository is one entry, its folder with a trailing `/`.
+      const untracked = await run(cwd, ['ls-files', '--others', '--exclude-standard', '-z'], signal, MAX_NAMES_BYTES)
       return [...new Set([...names(diff), ...names(untracked)])]
     },
     isAncestor: async (cwd, commit, signal) => {

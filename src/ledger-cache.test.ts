@@ -1,12 +1,13 @@
 // Runs the worker's cache against a real temporary Git repository: the first read scans in full,
 // the next open shows the cache and marks it stale after a change, and a refresh greps only the
 // changed files (a new marker, a deleted file, a removed marker, a file dirty at the last scan),
-// or the whole folder again after a rewritten history.
+// or the whole folder again after a rewritten history; and none of it writes to the repository.
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { devNull, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, assert, mockHost, mountWorker, test } from 'orca/testing'
+import { merge } from './ledger-cache'
 import { createGit, type ExecFile } from './ledger-command'
 import type { LedgerRow, Level } from './protocol'
 import { createWorker } from './worker'
@@ -57,7 +58,7 @@ async function start(dir: string) {
     if (args.includes('grep')) greps.push(args.includes('--') ? args.slice(args.indexOf('--') + 1).toSorted() : null)
     return execFile(file, args, options, callback)
   }
-  const worker = createWorker({ git: createGit(recording), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 10_000, rescanFiles: 500 } })
+  const worker = createWorker({ git: createGit(recording), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 10_000, rescanChars: 20_000 } })
   const host = mockHost({
     results: {
       'workspace.readContext': () => ({ workspaceId: 'wt-repo', branch: 'main', displayName: 'repo', terminals: [] }),
@@ -131,4 +132,32 @@ void test('scans the whole folder again when the cached commit is no longer an a
     stale: false
   })
   assert.deepEqual(greps, [null, null])
+})
+
+void test('reads a changed working tree without touching the Git index', async () => {
+  const dir = repository()
+  const { read } = await start(dir)
+  await read(true)
+  // A newer time with the same content: a porcelain git diff would refresh .git/index here.
+  utimesSync(join(dir, 'a.ts'), new Date(), new Date(Date.now() + 5_000))
+  const before = statSync(join(dir, '.git', 'index')).mtimeMs
+  await read(false)
+  await read(true)
+  assert.equal(statSync(join(dir, '.git', 'index')).mtimeMs, before)
+})
+
+void test('drops the cached rows under a rescanned folder and sorts the files by bytes, as git does', () => {
+  const cached = [
+    { file: 'nested/a.ts', rows: [row(1, 'gone')] },
+    { file: 'nested.ts', rows: [row(1, 'kept')] },
+    { file: 'sub/b.ts', rows: [row(1, 'gone')] },
+    { file: '\uFFFD.ts', rows: [row(1, 'kept')] }
+  ]
+  const found = [{ file: '\u{1F600}.ts', rows: [row(1, 'new')] }]
+  // UTF-8 puts U+FFFD (EF BF BD) before U+1F600 (F0 9F 98 80); UTF-16 code units put it after.
+  assert.deepEqual(merge(cached, ['nested/', 'sub', '\u{1F600}.ts'], found), [
+    { file: 'nested.ts', rows: [row(1, 'kept')] },
+    { file: '\uFFFD.ts', rows: [row(1, 'kept')] },
+    { file: '\u{1F600}.ts', rows: [row(1, 'new')] }
+  ])
 })

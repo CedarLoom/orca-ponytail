@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import type { JsonValue } from 'orca/worker'
 import type { LedgerFile } from './protocol'
 
-/** A file that differed from HEAD, and its `size:mtime`, or `gone` when it could not be read. */
+/** A file that differed from HEAD, and its `size:mtime`; `gone` when it could not be read, `folder`
+ *  for a folder (a nested repository), whose files are not stamped. */
 export type Dirty = [file: string, stamp: string]
 
 export type LedgerCache = {
@@ -80,7 +81,7 @@ export async function stampsOf(root: string, files: readonly string[]): Promise<
     files.toSorted().map(async (file): Promise<Dirty> => {
       try {
         const info = await lstat(join(root, file))
-        return [file, `${info.size}:${info.mtimeMs}`]
+        return [file, info.isDirectory() ? 'folder' : `${info.size}:${info.mtimeMs}`]
       } catch {
         // A deleted file, or one that cannot be read: either way git grep finds nothing in it.
         return [file, 'gone']
@@ -89,9 +90,18 @@ export async function stampsOf(root: string, files: readonly string[]): Promise<
   )
 }
 
-/** `cached` with the rows of the `rescanned` files replaced by `found`, sorted by file as git sorts them. */
+/** Whether HEAD or a file changed since `cache`, from the HEAD and the stamps of the dirty files now.
+ *  A changed folder's files have no stamps: whether they changed again is unknown, so it is stale. */
+export function isStale(cache: LedgerCache, head: string | null, dirty: readonly Dirty[]): boolean {
+  if (dirty.some(([, stamp]) => stamp === 'folder')) return true
+  return cache.commit !== head || JSON.stringify(cache.dirty) !== JSON.stringify(dirty)
+}
+
+/** `cached` with the rows of the `rescanned` files and folders replaced by `found`, sorted by file as
+ *  git sorts them (by bytes). */
 export function merge(cached: readonly LedgerFile[], rescanned: readonly string[], found: readonly LedgerFile[]): LedgerFile[] {
-  // A rescanned folder (an untracked nested repository) yields files of other names: theirs go too.
-  const replaced = new Set([...rescanned, ...found.map((entry) => entry.file)])
-  return [...cached.filter((entry) => !replaced.has(entry.file)), ...found].toSorted((a, b) => (a.file < b.file ? -1 : 1))
+  const folders = rescanned.map((name) => (name.endsWith('/') ? name : `${name}/`))
+  const files = new Set(rescanned)
+  const kept = cached.filter((entry) => !files.has(entry.file) && !folders.some((folder) => entry.file.startsWith(folder)))
+  return [...kept, ...found].toSorted((a, b) => Buffer.compare(Buffer.from(a.file), Buffer.from(b.file)))
 }

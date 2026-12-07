@@ -41,7 +41,7 @@ async function start(setup: Setup) {
     } else callback(null, setup.git?.stdout ?? '', '')
     return undefined
   }
-  const worker = createWorker({ git: createGit(execFile), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 50, rescanFiles: 500 } })
+  const worker = createWorker({ git: createGit(execFile), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 50, rescanChars: 20_000 } })
   const host = mockHost({
     results: { 'workspace.readContext': () => setup.focus, 'workspace.list': setup.list ?? WORKSPACES, ...setup.results },
     settings: setup.settings ?? {},

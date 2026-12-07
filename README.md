@@ -8,7 +8,7 @@ An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused wo
 - `no-trigger` in place of the upgrade when nothing follows the comma, or when the row has no comma.
 - `probable false hit` on a row with no comma, or with the words of a keyboard shortcut note (such as `Ctrl+S` or `hotkey`). The row stays in the ledger and in the counts.
 - Per file and at the end, the count of markers and of those with no trigger: `7 markers, 3 with no trigger.`, or `No shortcut debt. Clean ledger.`
-- When the ledger was scanned and the commit HEAD named then, and `Out of date` when HEAD, a file or the search changed since.
+- When the ledger was scanned and the commit HEAD named then, and `Out of date` when HEAD or a file changed since.
 - The default Ponytail level and where it comes from: the environment variable `PONYTAIL_DEFAULT_MODE`, `defaultMode` in Ponytail's `config.json`, or Ponytail's default `full`.
 
 It needs `git` on the PATH Orca sees.
@@ -25,9 +25,9 @@ A workspace on SSH or another host is named, not read. A read stops after 15 s.
 
 The plugin keeps the last ledger of each workspace folder in its own Orca storage, with the search pattern, the commit HEAD named and the files that differed from HEAD then (each with its size and modification time). It never scans on a timer.
 
-- Opening the panel shows the cached ledger. To mark it stale, the plugin reads HEAD (`git rev-parse`), the changed files (`git diff --name-only`, `git ls-files --others`) and their sizes and times. Without a cache for the current search settings, it scans.
+- Opening the panel shows the cached ledger. To mark it stale, the plugin reads HEAD (`git rev-parse`), the changed files (`git diff-index --name-only`, `git ls-files --others`) and their sizes and times. A changed folder, such as an untracked nested repository, always marks it stale. Without a cache for the current search settings, it scans.
 - Refresh rescans only the files changed since the cached commit, the untracked ones and those that differed from HEAD at the last scan (`git grep ... -- <files>`), and drops the rows of deleted files.
-- Refresh scans the whole folder when there is no readable cache, the folder is not a Git repository with a commit, the cached commit is no longer an ancestor of HEAD (`git merge-base --is-ancestor`, a rewritten history), or more than 500 files changed.
+- Refresh scans the whole folder when there is no readable cache, the folder is not a Git repository with a commit, the cached commit is no longer an ancestor of HEAD (`git merge-base --is-ancestor`, a rewritten history), or the changed paths add up to more than 20,000 characters (they go on one command line).
 
 ## Settings
 

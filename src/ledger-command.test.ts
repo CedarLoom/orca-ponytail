@@ -51,7 +51,7 @@ void test('runs the reads of a refresh with their fixed arguments, the files aft
     [
       ['--literal-pathspecs', 'grep', '--no-index', '--exclude-standard', '--color=never', '-n', '-I', '-z', '-E', '-e', '(#|//|/[*]) ?(shortcut|ponytail):', '--', 'x*.ts', '-n'],
       ['rev-parse', '--verify', '--quiet', 'HEAD'],
-      ['diff', '--name-only', '--no-renames', '--no-ext-diff', '--relative', '-z', commit, '--'],
+      ['diff-index', '--name-only', '--no-renames', '--relative', '-z', commit, '--'],
       ['ls-files', '--others', '--exclude-standard', '-z'],
       ['merge-base', '--is-ancestor', commit, 'HEAD']
     ]
@@ -96,7 +96,7 @@ void test('reads exit code 1 as no match, a failed HEAD as no commit, and maps t
   const cases: [Outcome, string][] = [
     [{ error: failure('ENOENT'), stdout: '', stderr: '' }, 'git was not found on PATH, or the folder does not exist'],
     [{ error: failure('ABORT_ERR', 'AbortError'), stdout: '', stderr: '' }, 'stopped: the read took longer than its time limit'],
-    [{ error: failure('ERR_CHILD_PROCESS_STDIO_MAXBUFFER'), stdout: '', stderr: '' }, 'git printed more than 1 MiB'],
+    [{ error: failure('ERR_CHILD_PROCESS_STDIO_MAXBUFFER'), stdout: '', stderr: '' }, 'git printed more than its output limit'],
     [{ error: failure(128), stdout: '', stderr: 'fatal: cannot open directory\nmore\n' }, 'fatal: cannot open directory']
   ]
   const { pattern } = searchOf({})
