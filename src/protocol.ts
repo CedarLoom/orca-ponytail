@@ -10,9 +10,16 @@ export type LedgerRow = { line: number; ceiling: string; upgrade: string; probab
 /** The rows of one file, the file relative to the workspace folder. */
 export type LedgerFile = { file: string; rows: LedgerRow[] }
 
+/**
+ * A ledger as scanned at `scannedAt` (milliseconds since the epoch), when HEAD named `commit` (null
+ * outside Git or before the first commit). `stale`: HEAD, a file or the search changed since.
+ * `cacheProblem`: why the ledger could not be read from or kept in the plugin's storage.
+ */
+export type Scan = { files: LedgerFile[]; commit: string | null; scannedAt: number; stale: boolean; cacheProblem?: string }
+
 /** The focused workspace. `remote`: on another host, never read. */
 export type WorkspaceLedger = { id: string; name: string; path: string } & (
-  | { state: 'read'; files: LedgerFile[] }
+  | ({ state: 'read' } & Scan)
   | { state: 'failed'; error: string }
   | { state: 'remote'; hostId: string }
 )
@@ -36,7 +43,8 @@ export type LedgerAnswer =
 
 declare module 'orca' {
   interface PluginRequests {
-    /** The debt ledger of the focused workspace, and the default Ponytail level. */
-    'ponytail.ledger': { output: LedgerAnswer }
+    /** The debt ledger of the focused workspace, and the default Ponytail level. `scan`: scan the
+     *  files changed since the cached ledger; else the cached ledger, scanned only when there is none. */
+    'ponytail.ledger': { input: { scan?: boolean } | undefined; output: LedgerAnswer }
   }
 }

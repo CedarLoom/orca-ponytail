@@ -1,6 +1,7 @@
-// The only command the plugin runs: Ponytail's own /ponytail-debt search, `git grep` over one
-// workspace folder, without a shell. It reads files and writes nothing. The plugin's two search
-// settings enter its pattern here, checked and quoted.
+// The only commands the plugin runs, each a fixed `git` argument list in one workspace folder,
+// without a shell: Ponytail's own /ponytail-debt search (`git grep`) and the reads that tell which
+// files changed since a scan. None of them writes. The plugin's two search settings enter the
+// search pattern here, checked and quoted.
 import type { ExecFileException } from 'node:child_process'
 import { isAbsolute } from 'node:path'
 import type { JsonValue } from 'orca/worker'
@@ -13,13 +14,23 @@ export type ExecFile = (
   callback: (error: ExecFileException | null, stdout: string, stderr: string) => void
 ) => unknown
 
-/** Searches the folder `cwd` for `pattern` (from `searchOf`) and resolves with git's stdout; `signal` is the only time limit. */
-export type RunLedger = (cwd: string, pattern: string, signal: AbortSignal) => Promise<string>
+/** The git commands, each in the absolute folder `cwd`; `signal` is the only time limit. */
+export type Git = {
+  /** git grep's stdout for `pattern` (from `searchOf`): in the whole folder, or in `files` only (not empty). */
+  grep: (cwd: string, pattern: string, files: readonly string[] | null, signal: AbortSignal) => Promise<string>
+  /** The commit HEAD names; null outside Git or before the first commit. */
+  head: (cwd: string, signal: AbortSignal) => Promise<string | null>
+  /** The files under `cwd` that differ from `commit` (`HEAD` or a full commit id), and the untracked ones, relative to `cwd`. */
+  changedSince: (cwd: string, commit: string, signal: AbortSignal) => Promise<string[]>
+  /** Whether `commit` is HEAD or one of its ancestors; false when the commit is gone. */
+  isAncestor: (cwd: string, commit: string, signal: AbortSignal) => Promise<boolean>
+}
 
 /** `-z` ends the path and the line number with NUL, so a `:` in either cannot shift the fields;
  *  `-e` makes the pattern after it a pattern, never an option. */
 const LEDGER_ARGS: readonly string[] = ['grep', '--no-index', '--exclude-standard', '--color=never', '-n', '-I', '-z', '-E', '-e']
 const MAX_OUTPUT_BYTES = 1024 * 1024
+const COMMIT = /^(?:HEAD|[0-9a-f]{40}|[0-9a-f]{64})$/
 
 /** The pattern of `git grep -E` and of the parser, and why a setting was left out of it. */
 export type Search = { pattern: string; problems: string[] }
@@ -56,26 +67,75 @@ export function searchOf(settings: Record<string, JsonValue>): Search {
   }
 }
 
-function failureText(error: ExecFileException, stderr: string): string {
+type Exit = { code: number; stdout: string; stderr: string }
+
+function failureText(error: ExecFileException): string {
   if (error.code === 'ENOENT') return 'git was not found on PATH, or the folder does not exist'
   if (error.name === 'AbortError') return 'stopped: the read took longer than its time limit'
-  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'more than 1 MiB of matches'
-  return stderr.trim().split('\n')[0] || error.message
+  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'git printed more than 1 MiB'
+  return error.message
 }
 
-export function createLedgerRunner(execFile: ExecFile): RunLedger {
-  return (cwd, pattern, signal) =>
-    new Promise((resolve, reject) => {
+/** Resolves with any exit code; rejects when git did not run to its end. */
+function runner(execFile: ExecFile) {
+  return (cwd: string, args: readonly string[], signal: AbortSignal) =>
+    new Promise<Exit>((resolve, reject) => {
       if (!isAbsolute(cwd)) {
         reject(new Error(`Not an absolute path: ${cwd}`))
         return
       }
       const options = { cwd, signal, shell: false, maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8', windowsHide: true } as const
-      execFile('git', [...LEDGER_ARGS, pattern], options, (error, stdout, stderr) => {
-        if (error === null) resolve(stdout)
-        // git grep exits 1 when nothing matches.
-        else if (error.code === 1) resolve('')
-        else reject(new Error(failureText(error, stderr)))
+      execFile('git', args, options, (error, stdout, stderr) => {
+        if (error === null) resolve({ code: 0, stdout, stderr })
+        else if (typeof error.code === 'number') resolve({ code: error.code, stdout, stderr })
+        else reject(new Error(failureText(error)))
       })
     })
+}
+
+function failed(exit: Exit): Error {
+  return new Error(exit.stderr.trim().split('\n')[0] || `git exited with code ${exit.code}`)
+}
+
+/** NUL-ended names, as `-z` prints them. */
+function names(exit: Exit): string[] {
+  if (exit.code !== 0) throw failed(exit)
+  return exit.stdout.split('\0').filter((name) => name !== '')
+}
+
+function checkCommit(commit: string): void {
+  if (!COMMIT.test(commit)) throw new Error(`Not a commit id: ${commit}`)
+}
+
+export function createGit(execFile: ExecFile): Git {
+  const run = runner(execFile)
+  return {
+    grep: async (cwd, pattern, files, signal) => {
+      if (files?.length === 0) throw new Error('No files to search')
+      // --literal-pathspecs: a file named `*.ts` or `:(glob)x` is that file, not a pattern.
+      const args = files === null ? [...LEDGER_ARGS, pattern] : ['--literal-pathspecs', ...LEDGER_ARGS, pattern, '--', ...files]
+      const exit = await run(cwd, args, signal)
+      // git grep exits 1 when nothing matches.
+      if (exit.code === 0 || exit.code === 1) return exit.stdout
+      throw failed(exit)
+    },
+    head: async (cwd, signal) => {
+      const exit = await run(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD'], signal)
+      // 1: no commit yet; 128: not a Git folder.
+      return exit.code === 0 ? exit.stdout.trim() : null
+    },
+    changedSince: async (cwd, commit, signal) => {
+      checkCommit(commit)
+      // --no-renames: a renamed file is its old and its new name, so the rows of the old one go.
+      const diff = await run(cwd, ['diff', '--name-only', '--no-renames', '--no-ext-diff', '--relative', '-z', commit, '--'], signal)
+      const untracked = await run(cwd, ['ls-files', '--others', '--exclude-standard', '-z'], signal)
+      return [...new Set([...names(diff), ...names(untracked)])]
+    },
+    isAncestor: async (cwd, commit, signal) => {
+      checkCommit(commit)
+      const exit = await run(cwd, ['merge-base', '--is-ancestor', commit, 'HEAD'], signal)
+      // 1: not an ancestor; 128: the commit is gone, such as after a rewrite and gc.
+      return exit.code === 0
+    }
+  }
 }

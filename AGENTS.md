@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest, `src/panel.tsx` the panel, `src/worker.ts` the worker and `src/protocol.ts` the contract between them. The worker runs Ponytail's own debt search, `git grep`, in each local workspace: `src/ledger-command.ts` holds the one argument list and runs it, `src/ledger-output.ts` parses the output and `src/ponytail-level.ts` reads the default level from Ponytail's environment variable and config file. `src/ledger-fixtures.ts` holds the recorded output the tests and check scenarios use. Orca transpiles the sources when it loads them: there is no build step.
+The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest, `src/panel.tsx` the panel, `src/worker.ts` the worker and `src/protocol.ts` the contract between them. The worker runs Ponytail's own debt search, `git grep`, in the focused local workspace: `src/ledger-command.ts` holds the fixed git argument lists (the search and the reads of what changed since a scan) and runs them, `src/ledger-output.ts` parses the output, `src/ledger-cache.ts` holds the ledger kept per workspace in the plugin's storage and `src/ponytail-level.ts` reads the default level from Ponytail's environment variable and config file. `src/ledger-fixtures.ts` holds the recorded output the tests and check scenarios use. Orca transpiles the sources when it loads them: there is no build step.
 
 ## Commands
 
@@ -19,7 +19,7 @@ CI runs these, actionlint and `reuse lint` through `.github/workflows/checks.yml
 ## Rules
 
 - The manifest declares only the capabilities a feature uses; a new capability names its reason in the pull request.
-- The worker only reads: `git` runs through `execFile` with the one argument list in `src/ledger-command.ts`, never through a shell, and only in a local workspace folder.
+- The worker only reads the workspace: `git` runs through `execFile` with the fixed argument lists in `src/ledger-command.ts`, never through a shell, and only in a local workspace folder. It writes only to the plugin's own storage.
 - The Ponytail level is read, never written.
 - Text from files (comment lines, paths) goes into text props only, never into `Markdown`, a URL or a command line.
 - Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `git`.
