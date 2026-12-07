@@ -1,6 +1,6 @@
 # orca-ponytail
 
-An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused workspace and shows the Ponytail level new sessions start at.
+An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused workspace, keeps it cached so the panel opens at once, and shows the Ponytail level new sessions start at.
 
 ## What it shows
 
@@ -8,17 +8,26 @@ An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused wo
 - `no-trigger` in place of the upgrade when nothing follows the comma, or when the row has no comma.
 - `probable false hit` on a row with no comma, or with the words of a keyboard shortcut note (such as `Ctrl+S` or `hotkey`). The row stays in the ledger and in the counts.
 - Per file and at the end, the count of markers and of those with no trigger: `7 markers, 3 with no trigger.`, or `No shortcut debt. Clean ledger.`
+- When the ledger was scanned and the commit HEAD named then, and `Out of date` when HEAD or a file changed since.
 - The default Ponytail level and where it comes from: the environment variable `PONYTAIL_DEFAULT_MODE`, `defaultMode` in Ponytail's `config.json`, or Ponytail's default `full`.
 
 It needs `git` on the PATH Orca sees.
 
-The view is read only. In the focused workspace's folder it runs the search of Ponytail's `/ponytail-debt`, and it writes nothing:
+The plugin writes nothing to the workspace. In the focused workspace's folder it runs the search of Ponytail's `/ponytail-debt`:
 
 ```sh
 git grep --no-index --exclude-standard --color=never -n -I -z -E -e '(#|//|/[*]) ?(shortcut|ponytail):'
 ```
 
-A workspace on SSH or another host is named, not read. The search stops after 15 s.
+A workspace on SSH or another host is named, not read. A read stops after 15 s.
+
+## Cache
+
+The plugin keeps the last ledger of each workspace folder in its own Orca storage, with the search pattern, the commit HEAD named and the files that differed from HEAD then (each with its size and modification time). It never scans on a timer.
+
+- Opening the panel shows the cached ledger. To mark it stale, the plugin reads HEAD (`git rev-parse`), the changed files (`git diff-index --name-only`, `git ls-files --others`) and their sizes and times. Both reads run with `core.fsmonitor` off, so the fsmonitor hook the repository names does not run; a clean filter the repository configures can still run. A changed folder, such as an untracked nested repository, a file that changed during the last scan, or a list of changed files over 16 MiB always marks it stale. A repository Git refuses, such as one of another owner, fails the read. Without a cache for the current search settings, it scans.
+- Refresh rescans only the files changed since the cached commit, the untracked ones and those that differed from HEAD at the last scan (`git grep ... -- <files>`), and drops the rows of deleted files.
+- Refresh scans the whole folder when there is no readable cache, the folder is not a Git repository with a commit, the cached commit is no longer an ancestor of HEAD (`git merge-base --is-ancestor`, a rewritten history), a `.gitignore` changed (it can bring back a file the last scan left out; a change to `.git/info/exclude` or `core.excludesFile` is not seen), or the changed paths add up to more than 20,000 characters (they go on one command line) or could not be listed.
 
 ## Settings
 

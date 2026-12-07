@@ -1,10 +1,11 @@
 // Runs the worker's activate(orca) over a mock host, with a recorded workspace list and recorded
-// git grep output in place of git.
+// git grep output in place of git; every other git command answers as outside Git.
+// src/ledger-cache.test.ts runs the cache against a real repository.
 import type { HostResult } from 'orca/host'
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { JsonValue } from 'orca/worker'
-import { createLedgerRunner, type ExecFile } from './ledger-command'
-import { NOW, WORKSPACES } from './ledger-fixtures'
+import { createGit, searchOf, type ExecFile } from './ledger-command'
+import { LEDGER_FILES, NOW, WORKSPACES } from './ledger-fixtures'
 import type { Level } from './protocol'
 import { createWorker } from './worker'
 
@@ -16,6 +17,7 @@ type Setup = {
   settings?: Record<string, JsonValue>
   /** More host answers, such as a failing `settings.get`. */
   results?: Record<string, unknown>
+  storage?: Record<string, JsonValue>
   /** git's answer; `hang`: the read ends only when its signal aborts. */
   git?: { stdout: string } | 'hang'
 }
@@ -27,6 +29,10 @@ function focusOn(workspaceId: string, displayName: string): HostResult<'workspac
 async function start(setup: Setup) {
   const ran: { cwd: string; pattern: string | undefined }[] = []
   const execFile: ExecFile = (_file, args, options, callback) => {
+    if (!args.includes('grep')) {
+      callback(Object.assign(new Error('Command failed'), { code: 128 }), '', 'fatal: not a git repository\n')
+      return undefined
+    }
     ran.push({ cwd: options.cwd, pattern: args.at(-1) })
     if (setup.git === 'hang') {
       options.signal.addEventListener('abort', () =>
@@ -35,10 +41,11 @@ async function start(setup: Setup) {
     } else callback(null, setup.git?.stdout ?? '', '')
     return undefined
   }
-  const worker = createWorker({ run: createLedgerRunner(execFile), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 50 } })
+  const worker = createWorker({ git: createGit(execFile), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 50, rescanChars: 20_000 } })
   const host = mockHost({
     results: { 'workspace.readContext': () => setup.focus, 'workspace.list': setup.list ?? WORKSPACES, ...setup.results },
-    settings: setup.settings ?? {}
+    settings: setup.settings ?? {},
+    storage: setup.storage ?? {}
   })
   const mounted = await mountWorker({ default: worker.activate }, { host })
   return { mounted, ran, host }
@@ -59,7 +66,10 @@ void test('reads the focused local workspace once, with the pattern of the searc
       name: 'app',
       path: '/work/app',
       state: 'read',
-      files: [{ file: 'db/query.sql', rows: [{ line: 3, ceiling: 'rename the column', upgrade: 'when the API v2 ships', probableFalseHit: false }] }]
+      files: [{ file: 'db/query.sql', rows: [{ line: 3, ceiling: 'rename the column', upgrade: 'when the API v2 ships', probableFalseHit: false }] }],
+      commit: null,
+      scannedAt: NOW,
+      stale: false
     },
     fetchedAt: NOW
   })
@@ -127,4 +137,73 @@ void test('stops the read at its time limit', async () => {
     state: 'failed',
     error: 'stopped: the read took longer than its time limit'
   })
+})
+
+const CACHED = { version: 1, pattern: searchOf({}).pattern, commit: null, dirty: [], scannedAt: NOW - 60_000, files: LEDGER_FILES }
+
+void test('shows the cached ledger on open without searching, and scans on Refresh', async () => {
+  const { mounted, ran, host } = await start({ focus: focusOn('wt-app', 'app'), storage: { 'ledger:/work/app': CACHED } })
+  const opened = await mounted.request('ponytail.ledger', { scan: false })
+  assert.deepEqual(opened.ok ? opened.focus : opened, {
+    id: 'wt-app',
+    name: 'app',
+    path: '/work/app',
+    state: 'read',
+    files: LEDGER_FILES,
+    commit: null,
+    scannedAt: NOW - 60_000,
+    stale: false
+  })
+  assert.deepEqual(ran, [])
+  const refreshed = await mounted.request('ponytail.ledger', { scan: true })
+  assert.deepEqual(refreshed.ok && refreshed.focus.state === 'read' ? [refreshed.focus.files, refreshed.focus.scannedAt] : refreshed, [[], NOW])
+  assert.deepEqual(ran, [{ cwd: '/work/app', pattern: '(#|//|/[*]) ?(shortcut|ponytail):' }])
+  assert.deepEqual(host.data().storage['ledger:/work/app'], { ...CACHED, scannedAt: NOW, files: [] })
+})
+
+void test('scans in full on open when the cache is unreadable or from another search', async () => {
+  const caches: JsonValue[] = [{ ...CACHED, files: 'garbage' }, { ...CACHED, commit: '--output=x' }, { ...CACHED, pattern: '(#) ?(shortcut):' }]
+  const scans = await Promise.all(
+    caches.map(async (cache) => {
+      const { mounted, ran } = await start({ focus: focusOn('wt-app', 'app'), storage: { 'ledger:/work/app': cache } })
+      const answer = await mounted.request('ponytail.ledger', { scan: false })
+      return [answer.ok && answer.focus.state === 'read' ? answer.focus.scannedAt : answer, ran.length]
+    })
+  )
+  assert.deepEqual(scans, [
+    [NOW, 1],
+    [NOW, 1],
+    [NOW, 1]
+  ])
+})
+
+// The mock answers a request once every host call has settled: this one settles late, not never.
+const late = () => new Promise((resolve) => setTimeout(() => resolve(null), 500))
+
+void test('stops the read at its time limit while the storage has not answered', async () => {
+  const { mounted } = await start({ focus: focusOn('wt-app', 'app'), results: { 'storage.get': late } })
+  const answer = await mounted.request('ponytail.ledger')
+  assert.deepEqual(answer.ok ? answer.focus : answer, {
+    id: 'wt-app',
+    name: 'app',
+    path: '/work/app',
+    state: 'failed',
+    error: 'stopped: the read took longer than its time limit'
+  })
+})
+
+void test('shows the scanned ledger and names the problem when the storage refuses it', async () => {
+  const { mounted } = await start({
+    focus: focusOn('wt-app', 'app'),
+    results: {
+      'storage.set': () => {
+        throw hostError('too_large', 'value is too large')
+      }
+    }
+  })
+  const answer = await mounted.request('ponytail.ledger')
+  assert.deepEqual(answer.ok && answer.focus.state === 'read' ? [answer.focus.files, answer.focus.cacheProblem] : answer, [
+    [],
+    'The ledger was not cached: value is too large'
+  ])
 })

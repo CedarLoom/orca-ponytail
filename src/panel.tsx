@@ -1,7 +1,8 @@
 // Shows the Ponytail debt ledger the worker reads: the `shortcut:` and `ponytail:` comments of the
 // focused workspace, one row per marker with its ceiling and upgrade path, grouped by file and
-// counted at the end, and the level new Ponytail sessions start at. Read only. Orca compiles the
-// JSX when the panel loads.
+// counted at the end, and the level new Ponytail sessions start at. On open it shows the cached
+// ledger with its age, commit and a stale mark; Refresh rescans. Orca compiles the JSX when the
+// panel loads.
 import {
   atom,
   Box,
@@ -21,7 +22,7 @@ import {
   Stack,
   Text
 } from 'orca'
-import type { Focus, LedgerAnswer, LedgerFile, LedgerRow, Level } from './protocol'
+import type { Focus, LedgerAnswer, LedgerFile, LedgerRow, Level, Scan } from './protocol'
 
 /** The worker's last answer; null while it loads. */
 const answer = atom<LedgerAnswer | null>(null)
@@ -29,25 +30,26 @@ const answer = atom<LedgerAnswer | null>(null)
 /** Counts the loads, so an answer that a later Refresh superseded is dropped. */
 let latest = 0
 
-async function request(): Promise<LedgerAnswer> {
+async function request(scan: boolean): Promise<LedgerAnswer> {
   try {
     // The default request time limit (30 s) covers the worker's one read of at most 15 s.
-    return await plugin.request('ponytail.ledger', undefined)
+    return await plugin.request('ponytail.ledger', { scan })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }
 
-async function load(): Promise<void> {
+/** `scan`: rescan; else the cached ledger. */
+async function load(scan: boolean): Promise<void> {
   latest += 1
   const mine = latest
   set(answer, null)
-  const result = await request()
+  const result = await request(scan)
   if (mine === latest) set(answer, result)
 }
 
 export function setup(): void {
-  void load()
+  void load(false)
 }
 
 const SOURCES: Record<Level['source'], string> = {
@@ -95,6 +97,24 @@ function rowText(row: LedgerRow): string {
   return `ceiling: ${row.ceiling}, ${upgrade}${row.probableFalseHit ? ', probable false hit' : ''}`
 }
 
+function ScanState({ scan }: { scan: Scan }) {
+  return (
+    <Stack gap="xs">
+      {scan.stale ? (
+        <Callout tone="warning" title="Out of date">
+          HEAD or a file changed since this scan. Refresh rescans the changed files.
+        </Callout>
+      ) : null}
+      {scan.commit === null ? <Note text="Not a Git folder with commits: changes are not tracked, and Refresh rescans the whole folder." /> : null}
+      {scan.cacheProblem === undefined ? null : (
+        <Callout tone="warning" title="Cache not available">
+          {scan.cacheProblem}
+        </Callout>
+      )}
+    </Stack>
+  )
+}
+
 function Files({ name, files }: { name: string; files: LedgerFile[] }) {
   const rows = files.flatMap((entry) => entry.rows)
   return (
@@ -133,7 +153,12 @@ function FocusBody({ focus }: { focus: Focus }) {
   }
   if (focus.state === 'remote') return <Note text={`Workspace ${focus.name} is on another host; the ledger reads local folders only.`} />
   if (focus.state === 'failed') return <Note text={`Workspace ${focus.name} was not read: ${focus.error}`} />
-  return <Files name={focus.name} files={focus.files} />
+  return (
+    <Stack gap="sm">
+      <ScanState scan={focus} />
+      <Files name={focus.name} files={focus.files} />
+    </Stack>
+  )
 }
 
 function Body({ current }: { current: LedgerAnswer | null }) {
@@ -155,6 +180,15 @@ function Body({ current }: { current: LedgerAnswer | null }) {
 
 function Subtitle({ current }: { current: LedgerAnswer | null }) {
   if (current === null || !current.ok) return null
+  const { focus } = current
+  if (focus.state === 'read') {
+    return (
+      <Text muted size="sm">
+        Scanned <RelativeTime at={focus.scannedAt} />
+        {focus.commit === null ? '' : ` at ${focus.commit.slice(0, 7)}`}
+      </Text>
+    )
+  }
   return (
     <Text muted size="sm">
       Updated <RelativeTime at={current.fetchedAt} />
@@ -171,7 +205,7 @@ export default function Panel() {
           <Heading>Shortcut debt</Heading>
           <Subtitle current={current} />
         </Box>
-        <IconButton icon="refresh" label="Refresh" variant="ghost" onPress={load} />
+        <IconButton icon="refresh" label="Refresh" variant="ghost" onPress={() => load(true)} />
       </Row>
       {current !== null && current.ok ? <LevelLine level={current.level} /> : null}
       <Body current={current} />
