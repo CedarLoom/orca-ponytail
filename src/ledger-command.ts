@@ -10,7 +10,7 @@ import type { JsonValue } from 'orca/worker'
 export type ExecFile = (
   file: string,
   args: readonly string[],
-  options: { cwd: string; signal: AbortSignal; shell: false; maxBuffer: number; encoding: 'utf8'; windowsHide: boolean },
+  options: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal; shell: false; maxBuffer: number; encoding: 'utf8'; windowsHide: boolean },
   callback: (error: ExecFileException | null, stdout: string, stderr: string) => void
 ) => unknown
 
@@ -18,10 +18,12 @@ export type ExecFile = (
 export type Git = {
   /** git grep's stdout for `pattern` (from `searchOf`): in the whole folder, or in `files` only (not empty). */
   grep: (cwd: string, pattern: string, files: readonly string[] | null, signal: AbortSignal) => Promise<string>
-  /** The commit HEAD names; null outside Git or before the first commit. */
+  /** The commit HEAD names; null outside Git or before the first commit. Rejects when git refuses
+   *  the repository, such as one of another owner. */
   head: (cwd: string, signal: AbortSignal) => Promise<string | null>
-  /** The files under `cwd` that differ from `commit` (`HEAD` or a full commit id), and the untracked ones, relative to `cwd`. */
-  changedSince: (cwd: string, commit: string, signal: AbortSignal) => Promise<string[]>
+  /** The files under `cwd` that differ from `commit` (`HEAD` or a full commit id), and the untracked ones,
+   *  relative to `cwd`; null when they are too many to list. */
+  changedSince: (cwd: string, commit: string, signal: AbortSignal) => Promise<string[] | null>
   /** Whether `commit` is HEAD or one of its ancestors; false when the commit is gone. */
   isAncestor: (cwd: string, commit: string, signal: AbortSignal) => Promise<boolean>
 }
@@ -33,6 +35,9 @@ const MAX_OUTPUT_BYTES = 1024 * 1024
 /** File name lists: a folder of many untracked files stays readable. */
 const MAX_NAMES_BYTES = 16 * 1024 * 1024
 const COMMIT = /^(?:HEAD|[0-9a-f]{40}|[0-9a-f]{64})$/
+/** The reads of the index: a `core.fsmonitor` hook the repository configures would run otherwise. */
+const NO_HOOK = ['-c', 'core.fsmonitor=false']
+const OUTPUT_LIMIT = 'git printed more than its output limit'
 
 /** The pattern of `git grep -E` and of the parser, and why a setting was left out of it. */
 export type Search = { pattern: string; problems: string[] }
@@ -74,11 +79,12 @@ type Exit = { code: number; stdout: string; stderr: string }
 function failureText(error: ExecFileException): string {
   if (error.code === 'ENOENT') return 'git was not found on PATH, or the folder does not exist'
   if (error.name === 'AbortError') return 'stopped: the read took longer than its time limit'
-  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'git printed more than its output limit'
+  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return OUTPUT_LIMIT
   return error.message
 }
 
-/** Resolves with any exit code; rejects when git did not run to its end. */
+/** Resolves with any exit code; rejects when git did not run to its end. LC_ALL=C: git's messages in
+ *  English, so that `head` can tell them apart. */
 function runner(execFile: ExecFile) {
   return (cwd: string, args: readonly string[], signal: AbortSignal, maxBuffer = MAX_OUTPUT_BYTES) =>
     new Promise<Exit>((resolve, reject) => {
@@ -86,7 +92,7 @@ function runner(execFile: ExecFile) {
         reject(new Error(`Not an absolute path: ${cwd}`))
         return
       }
-      const options = { cwd, signal, shell: false, maxBuffer, encoding: 'utf8', windowsHide: true } as const
+      const options = { cwd, env: { ...process.env, LC_ALL: 'C' }, signal, shell: false, maxBuffer, encoding: 'utf8', windowsHide: true } as const
       execFile('git', args, options, (error, stdout, stderr) => {
         if (error === null) resolve({ code: 0, stdout, stderr })
         else if (typeof error.code === 'number') resolve({ code: error.code, stdout, stderr })
@@ -123,18 +129,28 @@ export function createGit(execFile: ExecFile): Git {
     },
     head: async (cwd, signal) => {
       const exit = await run(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD'], signal)
-      // 1: no commit yet; 128: not a Git folder.
-      return exit.code === 0 ? exit.stdout.trim() : null
+      if (exit.code === 0) return exit.stdout.trim()
+      // 1: no commit yet. Another 128, such as a repository of another owner, is no answer.
+      if (exit.code === 1 || /^fatal: not a git repository/m.test(exit.stderr)) return null
+      throw failed(exit)
     },
     changedSince: async (cwd, commit, signal) => {
       checkCommit(commit)
+      const list = async (args: string[]) => {
+        try {
+          return names(await run(cwd, [...NO_HOOK, ...args], signal, MAX_NAMES_BYTES))
+        } catch (error) {
+          if (error instanceof Error && error.message === OUTPUT_LIMIT) return null
+          throw error
+        }
+      }
       // diff-index, not diff: porcelain diff refreshes and rewrites .git/index. A file whose index
       // entry is only out of date counts as changed. --no-renames: a renamed file is its old and its
       // new name, so the rows of the old one go.
-      const diff = await run(cwd, ['diff-index', '--name-only', '--no-renames', '--relative', '-z', commit, '--'], signal, MAX_NAMES_BYTES)
+      const diff = await list(['diff-index', '--name-only', '--no-renames', '--relative', '-z', commit, '--'])
       // An untracked nested repository is one entry, its folder with a trailing `/`.
-      const untracked = await run(cwd, ['ls-files', '--others', '--exclude-standard', '-z'], signal, MAX_NAMES_BYTES)
-      return [...new Set([...names(diff), ...names(untracked)])]
+      const untracked = diff === null ? null : await list(['ls-files', '--others', '--exclude-standard', '-z'])
+      return diff === null || untracked === null ? null : [...new Set([...diff, ...untracked])]
     },
     isAncestor: async (cwd, commit, signal) => {
       checkCommit(commit)

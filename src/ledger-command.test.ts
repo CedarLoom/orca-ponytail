@@ -5,13 +5,13 @@ import { assert, test } from 'orca/testing'
 import type { JsonValue } from 'orca/worker'
 import { createGit, searchOf, type ExecFile, type Search } from './ledger-command'
 
-type Call = { file: string; args: string[]; cwd: string; signal: AbortSignal; shell: boolean }
+type Call = { file: string; args: string[]; cwd: string; locale: string | undefined; signal: AbortSignal; shell: boolean }
 type Outcome = { error: (Error & { code?: string | number }) | null; stdout: string; stderr: string }
 
 function recordingExecFile(outcome: Outcome) {
   const calls: Call[] = []
   const execFile: ExecFile = (file, args, options, callback) => {
-    calls.push({ file, args: [...args], cwd: options.cwd, signal: options.signal, shell: options.shell })
+    calls.push({ file, args: [...args], cwd: options.cwd, locale: options.env['LC_ALL'], signal: options.signal, shell: options.shell })
     callback(outcome.error, outcome.stdout, outcome.stderr)
     return undefined
   }
@@ -32,6 +32,7 @@ void test('runs exactly the git grep of /ponytail-debt in the workspace folder, 
       file: 'git',
       args: ['grep', '--no-index', '--exclude-standard', '--color=never', '-n', '-I', '-z', '-E', '-e', '(#|//|/[*]) ?(shortcut|ponytail):'],
       cwd: '/work/app',
+      locale: 'C',
       signal,
       shell: false
     }
@@ -51,8 +52,8 @@ void test('runs the reads of a refresh with their fixed arguments, the files aft
     [
       ['--literal-pathspecs', 'grep', '--no-index', '--exclude-standard', '--color=never', '-n', '-I', '-z', '-E', '-e', '(#|//|/[*]) ?(shortcut|ponytail):', '--', 'x*.ts', '-n'],
       ['rev-parse', '--verify', '--quiet', 'HEAD'],
-      ['diff-index', '--name-only', '--no-renames', '--relative', '-z', commit, '--'],
-      ['ls-files', '--others', '--exclude-standard', '-z'],
+      ['-c', 'core.fsmonitor=false', 'diff-index', '--name-only', '--no-renames', '--relative', '-z', commit, '--'],
+      ['-c', 'core.fsmonitor=false', 'ls-files', '--others', '--exclude-standard', '-z'],
       ['merge-base', '--is-ancestor', commit, 'HEAD']
     ]
   )
@@ -91,7 +92,7 @@ void test('adds valid settings to the pattern, quoted, and leaves out each inval
   )
 })
 
-void test('reads exit code 1 as no match, a failed HEAD as no commit, and maps the other failures to their messages', async () => {
+void test('reads exit code 1 as no match, no repository as no commit, too many names as null, and maps the other failures to their messages', async () => {
   const signal = new AbortController().signal
   const cases: [Outcome, string][] = [
     [{ error: failure('ENOENT'), stdout: '', stderr: '' }, 'git was not found on PATH, or the folder does not exist'],
@@ -102,6 +103,12 @@ void test('reads exit code 1 as no match, a failed HEAD as no commit, and maps t
   const { pattern } = searchOf({})
   assert.equal(await recordingExecFile({ error: failure(1), stdout: '', stderr: '' }).run('/work/app', pattern, signal), '')
   assert.equal(await recordingExecFile({ error: failure(128), stdout: '', stderr: 'fatal: not a git repository\n' }).git.head('/work/app', signal), null)
+  assert.equal(await recordingExecFile({ error: failure(1), stdout: '', stderr: '' }).git.head('/work/app', signal), null)
+  await assert.rejects(
+    recordingExecFile({ error: failure(128), stdout: '', stderr: "fatal: detected dubious ownership in repository at '/work/app'\n" }).git.head('/work/app', signal),
+    new Error("fatal: detected dubious ownership in repository at '/work/app'")
+  )
+  assert.equal(await recordingExecFile({ error: failure('ERR_CHILD_PROCESS_STDIO_MAXBUFFER'), stdout: '', stderr: '' }).git.changedSince('/work/app', 'HEAD', signal), null)
   assert.equal(await recordingExecFile({ error: failure(1), stdout: '', stderr: '' }).git.isAncestor('/work/app', 'a'.repeat(40), signal), false)
   await assert.rejects(
     recordingExecFile({ error: failure(128), stdout: '', stderr: 'fatal: bad object\n' }).git.changedSince('/work/app', 'a'.repeat(40), signal),

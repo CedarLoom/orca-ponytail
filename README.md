@@ -25,9 +25,9 @@ A workspace on SSH or another host is named, not read. A read stops after 15 s.
 
 The plugin keeps the last ledger of each workspace folder in its own Orca storage, with the search pattern, the commit HEAD named and the files that differed from HEAD then (each with its size and modification time). It never scans on a timer.
 
-- Opening the panel shows the cached ledger. To mark it stale, the plugin reads HEAD (`git rev-parse`), the changed files (`git diff-index --name-only`, `git ls-files --others`) and their sizes and times. A changed folder, such as an untracked nested repository, always marks it stale. Without a cache for the current search settings, it scans.
+- Opening the panel shows the cached ledger. To mark it stale, the plugin reads HEAD (`git rev-parse`), the changed files (`git diff-index --name-only`, `git ls-files --others`) and their sizes and times. Both reads run with `core.fsmonitor` off, so the fsmonitor hook the repository names does not run; a clean filter the repository configures can still run. A changed folder, such as an untracked nested repository, a file that changed during the last scan, or a list of changed files over 16 MiB always marks it stale. A repository Git refuses, such as one of another owner, fails the read. Without a cache for the current search settings, it scans.
 - Refresh rescans only the files changed since the cached commit, the untracked ones and those that differed from HEAD at the last scan (`git grep ... -- <files>`), and drops the rows of deleted files.
-- Refresh scans the whole folder when there is no readable cache, the folder is not a Git repository with a commit, the cached commit is no longer an ancestor of HEAD (`git merge-base --is-ancestor`, a rewritten history), or the changed paths add up to more than 20,000 characters (they go on one command line).
+- Refresh scans the whole folder when there is no readable cache, the folder is not a Git repository with a commit, the cached commit is no longer an ancestor of HEAD (`git merge-base --is-ancestor`, a rewritten history), a `.gitignore` changed (it can bring back a file the last scan left out; a change to `.git/info/exclude` or `core.excludesFile` is not seen), or the changed paths add up to more than 20,000 characters (they go on one command line) or could not be listed.
 
 ## Settings
 

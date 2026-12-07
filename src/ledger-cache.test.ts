@@ -1,21 +1,23 @@
 // Runs the worker's cache against a real temporary Git repository: the first read scans in full,
 // the next open shows the cache and marks it stale after a change, and a refresh greps only the
 // changed files (a new marker, a deleted file, a removed marker, a file dirty at the last scan),
-// or the whole folder again after a rewritten history; and none of it writes to the repository.
+// or the whole folder again after a rewritten history, a changed .gitignore or too many changes; a
+// file changed during the scan leaves it stale; and none of it writes to the repository or runs its hooks.
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { devNull, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, assert, mockHost, mountWorker, test } from 'orca/testing'
 import { merge } from './ledger-cache'
-import { createGit, type ExecFile } from './ledger-command'
+import { createGit, type ExecFile, type Git } from './ledger-command'
 import type { LedgerRow, Level } from './protocol'
 import { createWorker } from './worker'
 
 const LEVEL: Level = { level: 'full', source: 'default', configPath: '/home/dev/.config/ponytail/config.json' }
 const NOW = Date.parse('2026-12-02T09:00:00Z')
-// The setup's own commits ignore the machine's Git config (signing, hooks, templates).
-const ENV = { ...process.env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' }
+// The setup and the worker ignore the machine's Git config (signing, hooks, templates, excludes).
+const ISOLATED = { GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' }
+const ENV = { ...process.env, ...ISOLATED }
 const folders: string[] = []
 
 afterEach(() => {
@@ -51,14 +53,15 @@ const ALL = [
   { file: 'c.ts', rows: [row(1, 'three')] }
 ]
 
-/** `greps`: the files after `--` of each git grep, sorted, or null for a search of the whole folder. */
-async function start(dir: string) {
+/** `greps`: the files after `--` of each git grep, sorted, or null for a search of the whole folder.
+ *  `wrap` changes the worker's git commands. */
+async function start(dir: string, wrap = (commands: Git) => commands) {
   const greps: (string[] | null)[] = []
   const recording: ExecFile = (file, args, options, callback) => {
     if (args.includes('grep')) greps.push(args.includes('--') ? args.slice(args.indexOf('--') + 1).toSorted() : null)
-    return execFile(file, args, options, callback)
+    return execFile(file, args, { ...options, env: { ...options.env, ...ISOLATED } }, callback)
   }
-  const worker = createWorker({ git: createGit(recording), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 10_000, rescanChars: 20_000 } })
+  const worker = createWorker({ git: wrap(createGit(recording)), readLevel: async () => LEVEL, now: () => NOW, limits: { workspaceMs: 10_000, rescanChars: 20_000 } })
   const host = mockHost({
     results: {
       'workspace.readContext': () => ({ workspaceId: 'wt-repo', branch: 'main', displayName: 'repo', terminals: [] }),
@@ -140,10 +143,61 @@ void test('reads a changed working tree without touching the Git index', async (
   await read(true)
   // A newer time with the same content: a porcelain git diff would refresh .git/index here.
   utimesSync(join(dir, 'a.ts'), new Date(), new Date(Date.now() + 5_000))
-  const before = statSync(join(dir, '.git', 'index')).mtimeMs
+  utimesSync(join(dir, '.git', 'index'), new Date('2026-01-01T00:00:00Z'), new Date('2026-01-01T00:00:00Z'))
   await read(false)
   await read(true)
-  assert.equal(statSync(join(dir, '.git', 'index')).mtimeMs, before)
+  assert.equal(statSync(join(dir, '.git', 'index')).mtimeMs, 1_767_225_600_000)
+})
+
+void test('reads the changes without running the fsmonitor hook the repository configures', async () => {
+  const dir = repository()
+  writeFileSync(join(dir, 'hook.sh'), '#!/bin/sh\ntouch hook-ran\nexit 1\n', { mode: 0o755 })
+  git(dir, 'config', 'core.fsmonitor', join(dir, 'hook.sh'))
+  const { read } = await start(dir)
+  await read(true)
+  await read(true)
+  assert.equal(existsSync(join(dir, 'hook-ran')), false)
+})
+
+void test('scans the whole folder again when a .gitignore changed, so a file it no longer excludes counts', async () => {
+  const dir = repository()
+  writeFileSync(join(dir, '.gitignore'), 'b.py\n')
+  git(dir, 'add', '.gitignore')
+  git(dir, 'commit', '-q', '-m', 'ignore')
+  const { greps, read } = await start(dir)
+  assert.deepEqual((await read(true)).files, [ALL[0], ALL[2]])
+  writeFileSync(join(dir, '.gitignore'), '')
+  git(dir, 'commit', '-q', '-a', '-m', 'unignore')
+  assert.deepEqual((await read(true)).files, ALL)
+  assert.deepEqual(greps, [null, null])
+})
+
+void test('marks the ledger stale and rescans a file the scan read that is gone after it', async () => {
+  const dir = repository()
+  let first = true
+  const { greps, read } = await start(dir, (commands) => ({
+    ...commands,
+    grep: async (...args) => {
+      if (first) writeFileSync(join(dir, 'f.ts'), '// shortcut: eight, upgrade eight\n')
+      const output = await commands.grep(...args)
+      if (first) unlinkSync(join(dir, 'f.ts'))
+      first = false
+      return output
+    }
+  }))
+  assert.deepEqual((await read(true)).files, [...ALL, { file: 'f.ts', rows: [row(1, 'eight')] }])
+  assert.equal((await read(false)).stale, true)
+  assert.deepEqual((await read(true)).files, ALL)
+  assert.deepEqual(greps, [null, ['f.ts']])
+})
+
+void test('scans the whole folder and stays stale while the changed files are too many to list', async () => {
+  const dir = repository()
+  const { greps, read } = await start(dir, (commands) => ({ ...commands, changedSince: async () => null }))
+  await read(true)
+  assert.deepEqual(await read(false), { files: ALL, commit: git(dir, 'rev-parse', 'HEAD'), stale: true })
+  await read(true)
+  assert.deepEqual(greps, [null, null])
 })
 
 void test('drops the cached rows under a rescanned folder and sorts the files by bytes, as git does', () => {

@@ -8,7 +8,8 @@ import type { JsonValue } from 'orca/worker'
 import type { LedgerFile } from './protocol'
 
 /** A file that differed from HEAD, and its `size:mtime`; `gone` when it could not be read, `folder`
- *  for a folder (a nested repository), whose files are not stamped. */
+ *  for a folder (a nested repository), whose files are not stamped, `changed` for a file that changed
+ *  during the scan. */
 export type Dirty = [file: string, stamp: string]
 
 export type LedgerCache = {
@@ -16,8 +17,8 @@ export type LedgerCache = {
   pattern: string
   /** null: the folder is not in Git, or has no commit. */
   commit: string | null
-  /** Sorted by file. */
-  dirty: Dirty[]
+  /** Sorted by file; null when they were too many to list. */
+  dirty: Dirty[] | null
   /** Milliseconds since the epoch. */
   scannedAt: number
   files: LedgerFile[]
@@ -62,8 +63,7 @@ function isCache(value: JsonValue | null): value is LedgerCache {
     version === 1 &&
     typeof pattern === 'string' &&
     isCommit(commit) &&
-    Array.isArray(dirty) &&
-    dirty.every(isDirty) &&
+    (dirty === null || (Array.isArray(dirty) && dirty.every(isDirty))) &&
     typeof scannedAt === 'number' &&
     Array.isArray(files) &&
     files.every(isFile)
@@ -91,9 +91,10 @@ export async function stampsOf(root: string, files: readonly string[]): Promise<
 }
 
 /** Whether HEAD or a file changed since `cache`, from the HEAD and the stamps of the dirty files now.
- *  A changed folder's files have no stamps: whether they changed again is unknown, so it is stale. */
-export function isStale(cache: LedgerCache, head: string | null, dirty: readonly Dirty[]): boolean {
-  if (dirty.some(([, stamp]) => stamp === 'folder')) return true
+ *  A changed folder's files have no stamps, and a list too long has none: whether they changed again
+ *  is unknown, so it is stale. */
+export function isStale(cache: LedgerCache, head: string | null, dirty: readonly Dirty[] | null): boolean {
+  if (cache.dirty === null || dirty === null || dirty.some(([, stamp]) => stamp === 'folder')) return true
   return cache.commit !== head || JSON.stringify(cache.dirty) !== JSON.stringify(dirty)
 }
 

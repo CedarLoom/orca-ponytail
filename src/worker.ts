@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { HostResult } from 'orca/host'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { cacheKey, cacheOf, isStale, merge, stampsOf, type LedgerCache } from './ledger-cache'
+import { cacheKey, cacheOf, isStale, merge, stampsOf, type Dirty, type LedgerCache } from './ledger-cache'
 import { createGit, searchOf, type Git, type Search } from './ledger-command'
 import { parseLedger } from './ledger-output'
 import { readLevel } from './ponytail-level'
@@ -54,15 +54,39 @@ async function writeCache(job: Job, cache: LedgerCache): Promise<string | undefi
 }
 
 /** The files to rescan since `cache`, or null when only a full scan is right: no cache, no Git, a
- *  rewritten history (the cached commit is no ancestor of HEAD) or too many changed files. */
+ *  rewritten history (the cached commit is no ancestor of HEAD), too many changed files or a changed
+ *  .gitignore (it can bring back a file the last scan left out). */
 async function changesSince(job: Job, cache: LedgerCache | null, head: string | null): Promise<string[] | null> {
   const { deps, path, signal } = job
-  if (cache === null || cache.commit === null || head === null) return null
+  if (cache === null || cache.commit === null || cache.dirty === null || head === null) return null
   if (!(await deps.git.isAncestor(path, cache.commit, signal))) return null
+  const since = await deps.git.changedSince(path, cache.commit, signal)
+  if (since === null) return null
   // The files dirty at the last scan may be clean now and so missing from the diff.
-  const changed = new Set([...(await deps.git.changedSince(path, cache.commit, signal)), ...cache.dirty.map(([file]) => file)])
-  const names = [...changed]
+  const names = [...new Set([...since, ...cache.dirty.map(([file]) => file)])]
+  // shortcut: a change to .git/info/exclude, core.excludesFile or a .gitignore above the folder goes unseen, stamp them when users meet it.
+  if (names.some((name) => name === '.gitignore' || name.endsWith('/.gitignore'))) return null
   return names.join(' ').length > deps.limits.rescanChars ? null : names
+}
+
+/** The files that differ from HEAD now, stamped; none outside Git, null when too many to list. */
+async function dirtyOf(job: Job, head: string | null): Promise<Dirty[] | null> {
+  if (head === null) return []
+  const changed = await job.deps.git.changedSince(job.path, 'HEAD', job.signal)
+  return changed === null ? null : stampsOf(job.path, changed)
+}
+
+/** `dirty` and the files that changed during the scan, stamped `changed`: those that differ from HEAD
+ *  now, and those it read that are gone now, such as an untracked file deleted since. */
+async function withScanChanges(job: Job, head: string | null, dirty: Dirty[] | null, files: LedgerFile[]): Promise<Dirty[] | null> {
+  const { deps, path, signal } = job
+  if (head === null || dirty === null) return dirty
+  const known = new Set(dirty.map(([file]) => file))
+  const now = await deps.git.changedSince(path, 'HEAD', signal)
+  if (now === null) return null
+  const read = await stampsOf(path, files.map((entry) => entry.file).filter((file) => !known.has(file)))
+  const changed = new Set([...now, ...read.filter(([, stamp]) => stamp === 'gone').map(([file]) => file)].filter((file) => !known.has(file)))
+  return [...dirty, ...[...changed].map((file): Dirty => [file, 'changed'])].toSorted(([a], [b]) => (a < b ? -1 : 1))
 }
 
 async function scanFiles(job: Job, cache: LedgerCache | null, head: string | null): Promise<LedgerFile[]> {
@@ -80,14 +104,14 @@ async function readLedger(job: Job): Promise<Scan> {
   const cache = read.cache?.pattern === job.pattern ? read.cache : null
   const head = await deps.git.head(path, signal)
   // Taken before the scan: a file that changes during it reads as stale next time, never as current.
-  const dirty = head === null ? [] : await stampsOf(path, await deps.git.changedSince(path, 'HEAD', signal))
+  const dirty = await dirtyOf(job, head)
   if (!job.scan && cache !== null) {
     const stale = isStale(cache, head, dirty)
     const { files, commit, scannedAt } = cache
     return { files, commit, scannedAt, stale, ...(read.problem === undefined ? {} : { cacheProblem: read.problem }) }
   }
   const files = await scanFiles(job, cache, head)
-  const next: LedgerCache = { version: 1, pattern: job.pattern, commit: head, dirty, scannedAt: deps.now(), files }
+  const next: LedgerCache = { version: 1, pattern: job.pattern, commit: head, dirty: await withScanChanges(job, head, dirty, files), scannedAt: deps.now(), files }
   const written = await writeCache(job, next)
   const problem = read.problem ?? written
   return { files, commit: head, scannedAt: next.scannedAt, stale: false, ...(problem === undefined ? {} : { cacheProblem: problem }) }
@@ -100,8 +124,15 @@ async function readRow(row: WorkspaceRow, job: Omit<Job, 'path'>): Promise<Works
   // Not AbortSignal.timeout: its timer does not keep the process alive, so the limit could never fire.
   const limit = new AbortController()
   const timer = setTimeout(() => limit.abort(), job.deps.limits.workspaceMs)
+  const signal = AbortSignal.any([job.signal, limit.signal])
+  // The storage calls take no signal: the read ends at the limit even while one is pending.
+  const stopped = new Promise<never>((_resolve, reject) => {
+    const stop = () => reject(new Error('stopped: the read took longer than its time limit'))
+    if (signal.aborted) stop()
+    else signal.addEventListener('abort', stop, { once: true })
+  })
   try {
-    return { id, name, path, state: 'read', ...(await readLedger({ ...job, path, signal: AbortSignal.any([job.signal, limit.signal]) })) }
+    return { id, name, path, state: 'read', ...(await Promise.race([readLedger({ ...job, path, signal }), stopped])) }
   } catch (error) {
     return { id, name, path, state: 'failed', error: message(error) }
   } finally {

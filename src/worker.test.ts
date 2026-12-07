@@ -177,6 +177,21 @@ void test('scans in full on open when the cache is unreadable or from another se
   ])
 })
 
+// The mock answers a request once every host call has settled: this one settles late, not never.
+const late = () => new Promise((resolve) => setTimeout(() => resolve(null), 500))
+
+void test('stops the read at its time limit while the storage has not answered', async () => {
+  const { mounted } = await start({ focus: focusOn('wt-app', 'app'), results: { 'storage.get': late } })
+  const answer = await mounted.request('ponytail.ledger')
+  assert.deepEqual(answer.ok ? answer.focus : answer, {
+    id: 'wt-app',
+    name: 'app',
+    path: '/work/app',
+    state: 'failed',
+    error: 'stopped: the read took longer than its time limit'
+  })
+})
+
 void test('shows the scanned ledger and names the problem when the storage refuses it', async () => {
   const { mounted } = await start({
     focus: focusOn('wt-app', 'app'),
