@@ -178,9 +178,9 @@ async function ledger(orca: OrcaWorkerApi, deps: WorkerDeps, scan: boolean, sign
 /** Writes `text` to `file` through a new file renamed over it, so a symlink at `file` is replaced, never followed. */
 async function replaceFile(file: string, text: string): Promise<void> {
   const temp = `${file}.${randomUUID()}.tmp`
-  // 'wx' fails on any existing entry, a symlink included.
-  await writeFile(temp, text, { flag: 'wx' })
   try {
+    // 'wx' fails on any existing entry, a symlink included.
+    await writeFile(temp, text, { flag: 'wx' })
     await rename(temp, file)
   } catch (error) {
     await rm(temp, { force: true })
@@ -190,7 +190,7 @@ async function replaceFile(file: string, text: string): Promise<void> {
 
 /** Rescans the focused workspace and writes its ledger to PONYTAIL-DEBT.md in its folder. */
 async function writeDebt(orca: OrcaWorkerApi, deps: WorkerDeps, signal: AbortSignal): Promise<string> {
-  const { pattern } = await searchOfSettings(orca)
+  const { pattern, problems } = await searchOfSettings(orca)
   const focus = await focusOf({ orca, deps, pattern, scan: true, signal })
   if (focus.state === 'none') return 'PONYTAIL-DEBT.md not written: no workspace is focused.'
   if (focus.state === 'unlisted') return `PONYTAIL-DEBT.md not written: Orca does not list the focused workspace ${focus.name}.`
@@ -198,7 +198,7 @@ async function writeDebt(orca: OrcaWorkerApi, deps: WorkerDeps, signal: AbortSig
   if (focus.state === 'failed') return `PONYTAIL-DEBT.md not written: workspace ${focus.name} was not read: ${focus.error}`
   await replaceFile(join(focus.path, 'PONYTAIL-DEBT.md'), debtMarkdown(focus.files))
   const rows = focus.files.flatMap((entry) => entry.rows)
-  return `Wrote PONYTAIL-DEBT.md to ${focus.name}: ${rows.length === 0 ? 'no shortcut debt' : countOf(rows)}.`
+  return [`Wrote PONYTAIL-DEBT.md to ${focus.name}: ${rows.length === 0 ? 'no shortcut debt' : countOf(rows)}.`, ...problems].join(' ')
 }
 
 export function createWorker(deps: WorkerDeps) {

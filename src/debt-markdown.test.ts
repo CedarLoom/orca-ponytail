@@ -29,16 +29,16 @@ void test('writes one row per marker, grouped by file, with the count at the end
   )
 })
 
-void test('escapes Markdown in paths and comment text, and writes the clean ledger', () => {
-  const files = [{ file: 'docs/a_b.md', rows: [{ line: 2, ceiling: '<img src=x> [link](u) `code`', upgrade: '#1 & *now*', probableFalseHit: false }] }]
+void test('escapes Markdown and line breaks in paths and comment text, and writes the clean ledger', () => {
+  const files = [{ file: 'docs/a_b\n===.md', rows: [{ line: 2, ceiling: '<img src=x> [link](u) `code`', upgrade: '#1 & *now*', probableFalseHit: false }] }]
   assert.equal(
     debtMarkdown(files),
     [
       '# Shortcut debt',
       '',
-      '## docs/a\\_b.md',
+      '## docs/a\\_b ===.md',
       '',
-      '- docs/a\\_b.md:2, ceiling: \\<img src=x\\> \\[link\\](u) \\`code\\`, upgrade: \\#1 \\& \\*now\\*',
+      '- docs/a\\_b ===.md:2, ceiling: \\<img src=x\\> \\[link\\](u) \\`code\\`, upgrade: \\#1 \\& \\*now\\*',
       '',
       '1 marker, 0 with no trigger.',
       ''

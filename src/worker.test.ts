@@ -239,6 +239,20 @@ void test('writes PONYTAIL-DEBT.md in place of a symlink, leaving its target unt
   }
 })
 
+void test('names the search settings left out when it writes PONYTAIL-DEBT.md', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ponytail-debt-'))
+  try {
+    const list = { workspaces: [{ id: 'f-notes', kind: 'folder' as const, name: 'notes', path: dir, branch: null, hostId: null }], truncated: false }
+    const { mounted } = await start({ focus: focusOn('f-notes', 'notes'), list, settings: { markerWord: 'TO DO' } })
+    assert.equal(
+      await mounted.command('ponytail.writeDebt'),
+      'Wrote PONYTAIL-DEBT.md to notes: no shortcut debt. Custom marker word not used: give letters, digits, _ or -, at most 32.'
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 void test('writes nothing for a workspace on another host', async () => {
   const { mounted, ran } = await start({ focus: focusOn('wt-server', 'api') })
   assert.equal(await mounted.command('ponytail.writeDebt'), 'PONYTAIL-DEBT.md not written: workspace api is on another host.')

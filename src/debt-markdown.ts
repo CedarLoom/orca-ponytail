@@ -13,9 +13,10 @@ export function rowText(row: LedgerRow): string {
   return `ceiling: ${row.ceiling}, ${upgrade}${row.probableFalseHit ? ', probable false hit' : ''}`
 }
 
-/** Backslash-escapes the characters that could turn comment text or a path into Markdown markup. */
+/** Backslash-escapes the characters that could turn comment text or a path into Markdown markup;
+ *  a line break, possible in a path, becomes a space. */
 function literal(text: string): string {
-  return text.replaceAll(/[\\`*_[\]<>#|~&!]/g, '\\$&')
+  return text.replaceAll(/[\r\n]/g, ' ').replaceAll(/[\\`*_[\]<>#|~&!]/g, '\\$&')
 }
 
 /** PONYTAIL-DEBT.md: one list item per row, grouped by file, and the count at the end. */
