@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/CedarLoom/orca-ponytail/compare/v0.2.0...v0.3.0) (2026-12-08)
+
+
+### Features
+
+* cache the ledger per workspace and rescan only the changed files ([#23](https://github.com/CedarLoom/orca-ponytail/issues/23)) ([02f91fa](https://github.com/CedarLoom/orca-ponytail/commit/02f91fa9f4c2c3611dcb04f6dd5b9fc64d09d392))
+* open a row's file in the editor and write PONYTAIL-DEBT.md on command ([#33](https://github.com/CedarLoom/orca-ponytail/issues/33)) ([2919141](https://github.com/CedarLoom/orca-ponytail/commit/2919141b835c048183c8b67f376d2af340408454))
+
 ## [0.2.0](https://github.com/CedarLoom/orca-ponytail/compare/v0.1.0...v0.2.0) (2026-12-04)
 
 
