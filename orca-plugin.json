@@ -3,7 +3,7 @@
   "id": "ponytail",
   "name": "Ponytail",
   "version": "0.2.0",
-  "description": "Lists the shortcut: and ponytail: comments of the focused workspace as the Ponytail debt ledger (file, line, ceiling, upgrade) and shows the Ponytail level new sessions start at. Reads the workspace with git and keeps the last ledger per workspace in the plugin's own storage; Refresh rescans the files changed since. Writes nothing to the workspace.",
+  "description": "Lists the shortcut: and ponytail: comments of the focused workspace as the Ponytail debt ledger (file, line, ceiling, upgrade) and shows the Ponytail level new sessions start at. Reads the workspace with git and keeps the last ledger per workspace in the plugin's own storage; Refresh rescans the files changed since. A row opens its file in the editor. The one file it writes to the workspace is PONYTAIL-DEBT.md, on its command.",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.248"
@@ -12,6 +12,13 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
+    "commands": [
+      {
+        "id": "ponytail.writeDebt",
+        "title": "Ponytail: Write PONYTAIL-DEBT.md",
+        "when": "workspace"
+      }
+    ],
     "panels": [
       {
         "id": "ponytail",
@@ -51,6 +58,9 @@
     },
     {
       "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:write"
     }
   ]
 }

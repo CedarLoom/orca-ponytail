@@ -1,14 +1,18 @@
 // The plugin's worker: answers the panel's `ponytail.ledger` request with the debt ledger of the
 // focused workspace (its `shortcut:` and `ponytail:` comments, split into ceiling and upgrade) and
 // the default Ponytail level. It keeps the last ledger per workspace folder in the plugin's storage
-// and, on a refresh, rescans only the files changed since. In the workspace it only reads: the git
+// and, on a refresh, rescans only the files changed since. In the workspace it reads the git
 // commands of src/ledger-command.ts, file sizes and times; besides, the plugin's settings and
-// Ponytail's config file.
+// Ponytail's config file. It opens a row's file in Orca's editor on `ponytail.open`, and its one
+// workspace write is PONYTAIL-DEBT.md, on the command `ponytail.writeDebt`.
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { HostResult } from 'orca/host'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { debtMarkdown, countOf } from './debt-markdown'
 import { cacheKey, cacheOf, isStale, merge, stampsOf, type Dirty, type LedgerCache } from './ledger-cache'
 import { createGit, searchOf, type Git, type Search } from './ledger-command'
 import { parseLedger } from './ledger-output'
@@ -89,12 +93,20 @@ async function withScanChanges(job: Job, head: string | null, dirty: Dirty[] | n
   return [...dirty, ...[...changed].map((file): Dirty => [file, 'changed'])].toSorted(([a], [b]) => (a < b ? -1 : 1))
 }
 
+/** The file `ponytail.writeDebt` writes, relative to the workspace folder. */
+const REPORT = 'PONYTAIL-DEBT.md'
+
+/** The ledger in git grep's `stdout`; the report is left out, as it repeats the comment text it lists. */
+function ledgerOf(stdout: string, pattern: string): LedgerFile[] {
+  return parseLedger(stdout, pattern).filter((entry) => entry.file !== REPORT)
+}
+
 async function scanFiles(job: Job, cache: LedgerCache | null, head: string | null): Promise<LedgerFile[]> {
   const { deps, path, pattern, signal } = job
   const changed = await changesSince(job, cache, head)
-  if (cache === null || changed === null) return parseLedger(await deps.git.grep(path, pattern, null, signal), pattern)
+  if (cache === null || changed === null) return ledgerOf(await deps.git.grep(path, pattern, null, signal), pattern)
   if (changed.length === 0) return cache.files
-  return merge(cache.files, changed, parseLedger(await deps.git.grep(path, pattern, changed, signal), pattern))
+  return merge(cache.files, changed, ledgerOf(await deps.git.grep(path, pattern, changed, signal), pattern))
 }
 
 /** The cached ledger, or, when `job.scan` or there is none for this search, a new scan that is then cached. */
@@ -171,10 +183,38 @@ async function ledger(orca: OrcaWorkerApi, deps: WorkerDeps, scan: boolean, sign
   }
 }
 
+/** Writes `text` to `file` through a new file renamed over it, so a symlink at `file` is replaced, never followed. */
+async function replaceFile(file: string, text: string): Promise<void> {
+  const temp = `${file}.${randomUUID()}.tmp`
+  try {
+    // 'wx' fails on any existing entry, a symlink included.
+    await writeFile(temp, text, { flag: 'wx' })
+    await rename(temp, file)
+  } catch (error) {
+    await rm(temp, { force: true })
+    throw error
+  }
+}
+
+/** Rescans the focused workspace and writes its ledger to PONYTAIL-DEBT.md in its folder. */
+async function writeDebt(orca: OrcaWorkerApi, deps: WorkerDeps, signal: AbortSignal): Promise<string> {
+  const { pattern, problems } = await searchOfSettings(orca)
+  const focus = await focusOf({ orca, deps, pattern, scan: true, signal })
+  if (focus.state === 'none') return 'PONYTAIL-DEBT.md not written: no workspace is focused.'
+  if (focus.state === 'unlisted') return `PONYTAIL-DEBT.md not written: Orca does not list the focused workspace ${focus.name}.`
+  if (focus.state === 'remote') return `PONYTAIL-DEBT.md not written: workspace ${focus.name} is on another host.`
+  if (focus.state === 'failed') return `PONYTAIL-DEBT.md not written: workspace ${focus.name} was not read: ${focus.error}`
+  await replaceFile(join(focus.path, REPORT), debtMarkdown(focus.files))
+  const rows = focus.files.flatMap((entry) => entry.rows)
+  return [`Wrote PONYTAIL-DEBT.md to ${focus.name}: ${rows.length === 0 ? 'no shortcut debt' : countOf(rows)}.`, ...problems].join(' ')
+}
+
 export function createWorker(deps: WorkerDeps) {
   return {
     activate: (orca: OrcaWorkerApi): void => {
       orca.panels.handle('ponytail.ledger', (input, context) => ledger(orca, deps, input?.scan === true, context.signal))
+      orca.panels.handle('ponytail.open', (input) => orca.host.call('editor.open', input))
+      orca.commands.register('ponytail.writeDebt', (_args, context) => writeDebt(orca, deps, context.signal))
     }
   }
 }

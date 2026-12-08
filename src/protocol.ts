@@ -46,5 +46,7 @@ declare module 'orca' {
     /** The debt ledger of the focused workspace, and the default Ponytail level. `scan`: scan the
      *  files changed since the cached ledger; else the cached ledger, scanned only when there is none. */
     'ponytail.ledger': { input: { scan?: boolean } | undefined; output: LedgerAnswer }
+    /** Opens `path`, relative to the workspace folder, in Orca's editor at its top (`editor.open`). */
+    'ponytail.open': { input: { workspaceId: string; path: string }; output: { opened: true } }
   }
 }

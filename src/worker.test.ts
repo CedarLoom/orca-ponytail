@@ -1,6 +1,10 @@
 // Runs the worker's activate(orca) over a mock host, with a recorded workspace list and recorded
 // git grep output in place of git; every other git command answers as outside Git.
-// src/ledger-cache.test.ts runs the cache against a real repository.
+// src/ledger-cache.test.ts runs the cache against a real repository. The PONYTAIL-DEBT.md command
+// writes to a real temporary folder.
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { HostResult } from 'orca/host'
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { JsonValue } from 'orca/worker'
@@ -206,4 +210,60 @@ void test('shows the scanned ledger and names the problem when the storage refus
     [],
     'The ledger was not cached: value is too large'
   ])
+})
+
+void test('leaves PONYTAIL-DEBT.md out of the ledger', async () => {
+  const { mounted } = await start({
+    focus: focusOn('wt-app', 'app'),
+    git: { stdout: 'PONYTAIL-DEBT.md\u00005\u0000- a.ts:2, ceiling: note // shortcut: nested\na.ts\u00002\u0000// shortcut: note // shortcut: nested\n' }
+  })
+  const answer = await mounted.request('ponytail.ledger')
+  assert.deepEqual(answer.ok && answer.focus.state === 'read' ? answer.focus.files.map((entry) => entry.file) : answer, ['a.ts'])
+})
+
+void test('opens a row file through editor.open', async () => {
+  const { mounted, host } = await start({ focus: focusOn('wt-app', 'app'), results: { 'editor.open': { opened: true } } })
+  assert.deepEqual(await mounted.request('ponytail.open', { workspaceId: 'wt-app', path: 'src/cache.ts' }), { opened: true })
+  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'wt-app', path: 'src/cache.ts' }])
+  assert.deepEqual(mounted.refusals, [])
+})
+
+void test('writes PONYTAIL-DEBT.md in place of a symlink, leaving its target untouched', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ponytail-debt-'))
+  try {
+    writeFileSync(join(dir, 'target.txt'), 'keep')
+    symlinkSync(join(dir, 'target.txt'), join(dir, 'PONYTAIL-DEBT.md'))
+    const list = { workspaces: [{ id: 'wt-app', kind: 'worktree' as const, name: 'app', path: dir, branch: 'main', hostId: 'local' }], truncated: false }
+    const { mounted } = await start({ focus: focusOn('wt-app', 'app'), list, git: { stdout: 'a.ts\u00002\u0000// shortcut: no cache, add one past 1k calls\n' } })
+    assert.equal(await mounted.command('ponytail.writeDebt'), 'Wrote PONYTAIL-DEBT.md to app: 1 marker, 0 with no trigger.')
+    assert.equal(lstatSync(join(dir, 'PONYTAIL-DEBT.md')).isSymbolicLink(), false)
+    assert.equal(
+      readFileSync(join(dir, 'PONYTAIL-DEBT.md'), 'utf8'),
+      '# Shortcut debt\n\n## a.ts\n\n- a.ts:2, ceiling: no cache, upgrade: add one past 1k calls\n\n1 marker, 0 with no trigger.\n'
+    )
+    assert.equal(readFileSync(join(dir, 'target.txt'), 'utf8'), 'keep')
+    assert.deepEqual(readdirSync(dir).toSorted(), ['PONYTAIL-DEBT.md', 'target.txt'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+void test('names the search settings left out when it writes PONYTAIL-DEBT.md', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ponytail-debt-'))
+  try {
+    const list = { workspaces: [{ id: 'f-notes', kind: 'folder' as const, name: 'notes', path: dir, branch: null, hostId: null }], truncated: false }
+    const { mounted } = await start({ focus: focusOn('f-notes', 'notes'), list, settings: { markerWord: 'TO DO' } })
+    assert.equal(
+      await mounted.command('ponytail.writeDebt'),
+      'Wrote PONYTAIL-DEBT.md to notes: no shortcut debt. Custom marker word not used: give letters, digits, _ or -, at most 32.'
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+void test('writes nothing for a workspace on another host', async () => {
+  const { mounted, ran } = await start({ focus: focusOn('wt-server', 'api') })
+  assert.equal(await mounted.command('ponytail.writeDebt'), 'PONYTAIL-DEBT.md not written: workspace api is on another host.')
+  assert.deepEqual(ran, [])
 })

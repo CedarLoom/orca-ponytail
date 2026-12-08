@@ -4,5 +4,5 @@
     "lib": ["ES2022", "DOM"],
     "types": ["orca", "orca-host", "orca-services"]
   },
-  "files": ["src/panel.tsx", "src/protocol.ts"]
+  "files": ["src/panel.tsx", "src/debt-markdown.ts", "src/protocol.ts"]
 }
