@@ -31,3 +31,25 @@ void test('opens the pressed row file, names a failed open, and clears it on Ref
   await view.press({ label: 'Refresh' })
   assert.equal(view.find({ label: 'File not opened' }), null)
 })
+
+void test('drops the failure of an open that a Refresh superseded', async () => {
+  let fail: (() => void) | undefined
+  const host = mockHost({
+    requests: {
+      // The Refresh's load starts before the pending open fails.
+      'ponytail.ledger': (input) => {
+        if (input?.scan === true) fail?.()
+        return ANSWER
+      },
+      'ponytail.open': () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(hostError('not_found', 'no such file'))
+        })
+    }
+  })
+  const view = await mount(panel, { host })
+  const pressed = view.press({ label: 'src/cache.ts:4' })
+  await view.press({ label: 'Refresh' })
+  await pressed
+  assert.equal(view.find({ label: 'File not opened' }), null)
+})

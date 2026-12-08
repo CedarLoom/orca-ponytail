@@ -93,12 +93,20 @@ async function withScanChanges(job: Job, head: string | null, dirty: Dirty[] | n
   return [...dirty, ...[...changed].map((file): Dirty => [file, 'changed'])].toSorted(([a], [b]) => (a < b ? -1 : 1))
 }
 
+/** The file `ponytail.writeDebt` writes, relative to the workspace folder. */
+const REPORT = 'PONYTAIL-DEBT.md'
+
+/** The ledger in git grep's `stdout`; the report is left out, as it repeats the comment text it lists. */
+function ledgerOf(stdout: string, pattern: string): LedgerFile[] {
+  return parseLedger(stdout, pattern).filter((entry) => entry.file !== REPORT)
+}
+
 async function scanFiles(job: Job, cache: LedgerCache | null, head: string | null): Promise<LedgerFile[]> {
   const { deps, path, pattern, signal } = job
   const changed = await changesSince(job, cache, head)
-  if (cache === null || changed === null) return parseLedger(await deps.git.grep(path, pattern, null, signal), pattern)
+  if (cache === null || changed === null) return ledgerOf(await deps.git.grep(path, pattern, null, signal), pattern)
   if (changed.length === 0) return cache.files
-  return merge(cache.files, changed, parseLedger(await deps.git.grep(path, pattern, changed, signal), pattern))
+  return merge(cache.files, changed, ledgerOf(await deps.git.grep(path, pattern, changed, signal), pattern))
 }
 
 /** The cached ledger, or, when `job.scan` or there is none for this search, a new scan that is then cached. */
@@ -196,7 +204,7 @@ async function writeDebt(orca: OrcaWorkerApi, deps: WorkerDeps, signal: AbortSig
   if (focus.state === 'unlisted') return `PONYTAIL-DEBT.md not written: Orca does not list the focused workspace ${focus.name}.`
   if (focus.state === 'remote') return `PONYTAIL-DEBT.md not written: workspace ${focus.name} is on another host.`
   if (focus.state === 'failed') return `PONYTAIL-DEBT.md not written: workspace ${focus.name} was not read: ${focus.error}`
-  await replaceFile(join(focus.path, 'PONYTAIL-DEBT.md'), debtMarkdown(focus.files))
+  await replaceFile(join(focus.path, REPORT), debtMarkdown(focus.files))
   const rows = focus.files.flatMap((entry) => entry.rows)
   return [`Wrote PONYTAIL-DEBT.md to ${focus.name}: ${rows.length === 0 ? 'no shortcut debt' : countOf(rows)}.`, ...problems].join(' ')
 }

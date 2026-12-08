@@ -35,18 +35,25 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Orca's editor opens files at their top: the row names the line. */
-async function open(workspaceId: string, path: string): Promise<void> {
-  try {
-    await plugin.request('ponytail.open', { workspaceId, path })
-    set(openProblem, null)
-  } catch (error) {
-    set(openProblem, `${path} was not opened: ${message(error)}`)
-  }
-}
-
 /** Counts the loads, so an answer that a later Refresh superseded is dropped. */
 let latest = 0
+
+/** Counts the row presses, so only the last press of the current load sets the warning. */
+let presses = 0
+
+/** Orca's editor opens files at their top: the row names the line. */
+async function open(workspaceId: string, path: string): Promise<void> {
+  presses += 1
+  const generation = latest
+  const press = presses
+  let problem: string | null = null
+  try {
+    await plugin.request('ponytail.open', { workspaceId, path })
+  } catch (error) {
+    problem = `${path} was not opened: ${message(error)}`
+  }
+  if (generation === latest && press === presses) set(openProblem, problem)
+}
 
 async function request(scan: boolean): Promise<LedgerAnswer> {
   try {

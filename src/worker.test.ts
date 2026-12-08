@@ -212,6 +212,15 @@ void test('shows the scanned ledger and names the problem when the storage refus
   ])
 })
 
+void test('leaves PONYTAIL-DEBT.md out of the ledger', async () => {
+  const { mounted } = await start({
+    focus: focusOn('wt-app', 'app'),
+    git: { stdout: 'PONYTAIL-DEBT.md\u00005\u0000- a.ts:2, ceiling: note // shortcut: nested\na.ts\u00002\u0000// shortcut: note // shortcut: nested\n' }
+  })
+  const answer = await mounted.request('ponytail.ledger')
+  assert.deepEqual(answer.ok && answer.focus.state === 'read' ? answer.focus.files.map((entry) => entry.file) : answer, ['a.ts'])
+})
+
 void test('opens a row file through editor.open', async () => {
   const { mounted, host } = await start({ focus: focusOn('wt-app', 'app'), results: { 'editor.open': { opened: true } } })
   assert.deepEqual(await mounted.request('ponytail.open', { workspaceId: 'wt-app', path: 'src/cache.ts' }), { opened: true })
