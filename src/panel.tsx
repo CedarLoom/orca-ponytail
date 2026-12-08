@@ -62,6 +62,7 @@ async function load(scan: boolean): Promise<void> {
   latest += 1
   const mine = latest
   set(answer, null)
+  set(openProblem, null)
   const result = await request(scan)
   if (mine === latest) set(answer, result)
 }

@@ -19,7 +19,7 @@ CI runs these, actionlint and `reuse lint` through `.github/workflows/checks.yml
 ## Rules
 
 - The manifest declares only the capabilities a feature uses; a new capability names its reason in the pull request.
-- The worker only reads the workspace: `git` runs through `execFile` with the fixed argument lists in `src/ledger-command.ts`, never through a shell, and only in a local workspace folder. It writes to the plugin's own storage and, only on the command `ponytail.writeDebt`, `PONYTAIL-DEBT.md` in the focused local workspace folder, through a temporary file renamed over it. `workspace:write` is used for `editor.open` only.
+- `git` runs through `execFile` with the fixed argument lists in `src/ledger-command.ts`, never through a shell, and only in a local workspace folder. It writes to the plugin's own storage and, only on the command `ponytail.writeDebt`, `PONYTAIL-DEBT.md` in the focused local workspace folder, through a temporary file renamed over it. `workspace:write` is used for `editor.open` only.
 - The Ponytail level is read, never written.
 - Text from files (comment lines, paths) goes into text props only, never into `Markdown`, a URL or a command line. The exceptions: `src/ledger-command.ts` passes paths git printed to `git grep` as literal pathspecs after `--`, `src/debt-markdown.ts` writes them to `PONYTAIL-DEBT.md` with their Markdown characters escaped, and a row passes its path to `editor.open`.
 - Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `git`.

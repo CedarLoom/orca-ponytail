@@ -25,7 +25,7 @@ A workspace on SSH or another host is named, not read. A read stops after 15 s.
 
 - A press on a row opens its file in Orca's editor (`editor.open`). The editor opens a file at its top; the row names the line.
 - The command `Ponytail: Write PONYTAIL-DEBT.md` in Orca's command palette, offered while a workspace is focused, rescans as Refresh does and writes the ledger to `PONYTAIL-DEBT.md` in the workspace folder, replacing the file. It is the one file the plugin writes to a workspace, and only on this command. The file is written beside it under a temporary name and then renamed, so a symlink named `PONYTAIL-DEBT.md` is replaced, never followed. Comment text and paths have their Markdown characters escaped.
-- Both need the capability `workspace:write`, which in Orca also covers opening and renaming workspaces and running built-in commands; the plugin uses it only for `editor.open`. Writing the file needs no capability: the worker runs as a trusted Node.js process.
+- Opening a row needs the capability `workspace:write`, which in Orca also covers opening and renaming workspaces and running built-in commands; the plugin uses it only for `editor.open`. Writing the file needs no capability: the worker runs as a trusted Node.js process.
 - A `PONYTAIL-DEBT.md` that Git does not ignore changes the working tree, so the next open marks the ledger `Out of date` until a refresh.
 
 ## Cache
