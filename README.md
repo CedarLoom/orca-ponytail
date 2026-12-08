@@ -1,6 +1,6 @@
 # orca-ponytail
 
-An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused workspace, keeps it cached so the panel opens at once, and shows the Ponytail level new sessions start at.
+An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused workspace, keeps it cached so the panel opens at once, opens a row's file in Orca's editor, writes the ledger to `PONYTAIL-DEBT.md` on request, and shows the Ponytail level new sessions start at.
 
 ## What it shows
 
@@ -13,13 +13,20 @@ An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused wo
 
 It needs `git` on the PATH Orca sees.
 
-The plugin writes nothing to the workspace. In the focused workspace's folder it runs the search of Ponytail's `/ponytail-debt`:
+In the focused workspace's folder the plugin runs the search of Ponytail's `/ponytail-debt`:
 
 ```sh
 git grep --no-index --exclude-standard --color=never -n -I -z -E -e '(#|//|/[*]) ?(shortcut|ponytail):'
 ```
 
 A workspace on SSH or another host is named, not read. A read stops after 15 s.
+
+## Open a row and write PONYTAIL-DEBT.md
+
+- A press on a row opens its file in Orca's editor (`editor.open`). The editor opens a file at its top; the row names the line.
+- The command `Ponytail: Write PONYTAIL-DEBT.md` in Orca's command palette, offered while a workspace is focused, rescans as Refresh does and writes the ledger to `PONYTAIL-DEBT.md` in the workspace folder, replacing the file. It is the one file the plugin writes to a workspace, and only on this command. The file is written beside it under a temporary name and then renamed, so a symlink named `PONYTAIL-DEBT.md` is replaced, never followed. Comment text and paths have their Markdown characters escaped.
+- Both need the capability `workspace:write`, which in Orca also covers opening and renaming workspaces and running built-in commands; the plugin uses it only for `editor.open`. Writing the file needs no capability: the worker runs as a trusted Node.js process.
+- A `PONYTAIL-DEBT.md` that Git does not ignore changes the working tree, so the next open marks the ledger `Out of date` until a refresh.
 
 ## Cache
 

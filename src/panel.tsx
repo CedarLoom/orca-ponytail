@@ -1,8 +1,8 @@
 // Shows the Ponytail debt ledger the worker reads: the `shortcut:` and `ponytail:` comments of the
-// focused workspace, one row per marker with its ceiling and upgrade path, grouped by file and
+// focused workspace, one row per marker with its line, ceiling and upgrade path, grouped by file and
 // counted at the end, and the level new Ponytail sessions start at. On open it shows the cached
-// ledger with its age, commit and a stale mark; Refresh rescans. Orca compiles the JSX when the
-// panel loads.
+// ledger with its age, commit and a stale mark; Refresh rescans. A press on a row opens its file in
+// Orca's editor. Orca compiles the JSX when the panel loads.
 import {
   atom,
   Box,
@@ -22,10 +22,28 @@ import {
   Stack,
   Text
 } from 'orca'
-import type { Focus, LedgerAnswer, LedgerFile, LedgerRow, Level, Scan } from './protocol'
+import { countOf, rowText } from './debt-markdown'
+import type { Focus, LedgerAnswer, LedgerFile, Level, Scan } from './protocol'
 
 /** The worker's last answer; null while it loads. */
 const answer = atom<LedgerAnswer | null>(null)
+
+/** Why the last press on a row did not open its file; null when it did. */
+const openProblem = atom<string | null>(null)
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** Orca's editor opens files at their top: the row names the line. */
+async function open(workspaceId: string, path: string): Promise<void> {
+  try {
+    await plugin.request('ponytail.open', { workspaceId, path })
+    set(openProblem, null)
+  } catch (error) {
+    set(openProblem, `${path} was not opened: ${message(error)}`)
+  }
+}
 
 /** Counts the loads, so an answer that a later Refresh superseded is dropped. */
 let latest = 0
@@ -35,7 +53,7 @@ async function request(scan: boolean): Promise<LedgerAnswer> {
     // The default request time limit (30 s) covers the worker's one read of at most 15 s.
     return await plugin.request('ponytail.ledger', { scan })
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: message(error) }
   }
 }
 
@@ -86,17 +104,6 @@ function SettingsProblems({ problems }: { problems: string[] }) {
   )
 }
 
-/** "2 markers, 1 with no trigger" */
-function countOf(rows: LedgerRow[]): string {
-  const noTrigger = rows.filter((row) => row.upgrade === '').length
-  return `${rows.length === 1 ? '1 marker' : `${rows.length} markers`}, ${noTrigger} with no trigger`
-}
-
-function rowText(row: LedgerRow): string {
-  const upgrade = row.upgrade === '' ? 'no-trigger' : `upgrade: ${row.upgrade}`
-  return `ceiling: ${row.ceiling}, ${upgrade}${row.probableFalseHit ? ', probable false hit' : ''}`
-}
-
 function ScanState({ scan }: { scan: Scan }) {
   return (
     <Stack gap="xs">
@@ -115,16 +122,22 @@ function ScanState({ scan }: { scan: Scan }) {
   )
 }
 
-function Files({ name, files }: { name: string; files: LedgerFile[] }) {
+function Files({ id, name, files }: { id: string; name: string; files: LedgerFile[] }) {
   const rows = files.flatMap((entry) => entry.rows)
+  const problem = read(openProblem)
   return (
     <Stack gap="sm">
       <Text size="sm">{`Workspace: ${name}`}</Text>
+      {problem === null ? null : (
+        <Callout tone="warning" title="File not opened">
+          {problem}
+        </Callout>
+      )}
       {files.map((entry) => (
         <Collapsible key={entry.file} title={entry.file} description={countOf(entry.rows)} defaultOpen>
           <List label={`Shortcuts in ${entry.file}`}>
             {entry.rows.map((row) => (
-              <ListItem key={row.line} title={`${entry.file}:${row.line}`} description={rowText(row)} />
+              <ListItem key={row.line} title={`${entry.file}:${row.line}`} description={rowText(row)} onPress={() => open(id, entry.file)} />
             ))}
           </List>
         </Collapsible>
@@ -156,7 +169,7 @@ function FocusBody({ focus }: { focus: Focus }) {
   return (
     <Stack gap="sm">
       <ScanState scan={focus} />
-      <Files name={focus.name} files={focus.files} />
+      <Files id={focus.id} name={focus.name} files={focus.files} />
     </Stack>
   )
 }
@@ -210,7 +223,7 @@ export default function Panel() {
       {current !== null && current.ok ? <LevelLine level={current.level} /> : null}
       <Body current={current} />
       <Text muted size="sm">
-        Read-only view.
+        A row opens its file. The command Ponytail: Write PONYTAIL-DEBT.md writes this ledger to the workspace.
       </Text>
     </Stack>
   )

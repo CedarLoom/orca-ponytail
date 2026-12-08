@@ -4,5 +4,5 @@
     "lib": ["ES2023"],
     "types": ["node", "orca", "orca-host", "orca-services", "orca-worker"]
   },
-  "files": ["src/worker.ts", "src/ledger-cache.ts", "src/ledger-command.ts", "src/ledger-output.ts", "src/ponytail-level.ts", "src/protocol.ts"]
+  "files": ["src/worker.ts", "src/debt-markdown.ts", "src/ledger-cache.ts", "src/ledger-command.ts", "src/ledger-output.ts", "src/ponytail-level.ts", "src/protocol.ts"]
 }

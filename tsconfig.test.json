@@ -6,6 +6,7 @@
   },
   "files": [
     "src/worker.test.ts",
+    "src/debt-markdown.test.ts",
     "src/ledger-cache.test.ts",
     "src/ledger-command.test.ts",
     "src/ledger-output.test.ts",
