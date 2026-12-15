@@ -1,9 +1,9 @@
 # orca-ponytail
 
-> [!WARNING]
-> **Deprecated.** This plugin gets no new features or fixes, and the repository will be archived. For shortcut debt, use [CedarLoom](https://github.com/CedarLoom/cedarloom): `/cedarloom:maintain` audits each `shortcut:` comment of a repository in its `debt` category (`/cedarloom:maintain incremental debt audit-only`). To follow a project's issues and checks in the browser, use the [CedarLoom app](https://github.com/CedarLoom/app).
-
 An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused workspace, keeps it cached so the panel opens at once, opens a row's file in Orca's editor, writes the ledger to `PONYTAIL-DEBT.md` on request, and shows the Ponytail level new sessions start at.
+
+> [!TIP]
+> CedarLoom users get the same shortcut debt check in `/cedarloom:maintain` (its `debt` category) of [CedarLoom](https://github.com/CedarLoom/cedarloom), so they do not need this plugin.
 
 ## What it shows
 
