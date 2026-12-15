@@ -4,6 +4,6 @@
     "MD013": false
   },
   "globs": ["**/*.md"],
-  // release-please writes the changelog.
-  "ignores": ["node_modules/**", "CHANGELOG.md"]
+  // release-please writes the changelog; CLAUDE.md is only the Claude Code import of AGENTS.md.
+  "ignores": ["node_modules/**", "CHANGELOG.md", "CLAUDE.md"]
 }
