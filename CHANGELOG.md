@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.0...v0.3.1) (2026-12-15)
+
+
+### Documentation
+
+* **agents:** CLAUDE.md imports AGENTS.md ([#52](https://github.com/CedarLoom/orca-ponytail/issues/52)) ([282bd46](https://github.com/CedarLoom/orca-ponytail/commit/282bd46bc143cd93e7f43289b482833751a685d6))
+* drop the deprecation notice, point CedarLoom users to maintain ([#51](https://github.com/CedarLoom/orca-ponytail/issues/51)) ([798cbdb](https://github.com/CedarLoom/orca-ponytail/commit/798cbdbe49e73aa853f54c359f69e32e50ecf643))
+* mark orca-ponytail deprecated in favor of CedarLoom maintain ([#41](https://github.com/CedarLoom/orca-ponytail/issues/41)) ([29dc13e](https://github.com/CedarLoom/orca-ponytail/commit/29dc13e7beaa978e6f06b1a288fc2aa37d53fd0d))
+
 ## [0.3.0](https://github.com/CedarLoom/orca-ponytail/compare/v0.2.0...v0.3.0) (2026-12-08)
 
 
