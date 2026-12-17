@@ -37,8 +37,9 @@ function isObject(value: JsonValue | undefined): value is Fields {
 function isRow(value: JsonValue): boolean {
   return (
     isObject(value) &&
+    typeof value['line'] === 'number' &&
     Number.isInteger(value['line']) &&
-    (value['line'] as number) >= 1 &&
+    value['line'] >= 1 &&
     typeof value['ceiling'] === 'string' &&
     typeof value['upgrade'] === 'string' &&
     typeof value['probableFalseHit'] === 'boolean'
