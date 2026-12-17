@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.1...v0.3.2) (2026-12-17)
+
+
+### Documentation
+
+* final pass docs for README and AGENTS ([#56](https://github.com/CedarLoom/orca-ponytail/issues/56)) ([c286e38](https://github.com/CedarLoom/orca-ponytail/commit/c286e383f125bffb539f67ae327e9d42778a59ad))
+
 ## [0.3.1](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.0...v0.3.1) (2026-12-15)
 
 
