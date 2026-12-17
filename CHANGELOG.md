@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.2...v0.3.3) (2026-12-17)
+
+
+### Documentation
+
+* add the Sponsor badge to the README ([#58](https://github.com/CedarLoom/orca-ponytail/issues/58)) ([bd67856](https://github.com/CedarLoom/orca-ponytail/commit/bd6785634ad2742f23d1e4c9e8c9277e126ae9fc))
+
 ## [0.3.2](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.1...v0.3.2) (2026-12-17)
 
 
