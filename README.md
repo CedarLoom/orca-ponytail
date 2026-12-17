@@ -3,7 +3,7 @@
 An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused workspace, keeps it cached so the panel opens at once, opens a row's file in Orca's editor, writes the ledger to `PONYTAIL-DEBT.md` on request, and shows the Ponytail level new sessions start at.
 
 > [!TIP]
-> CedarLoom users get the same shortcut debt check in `/maintain` (its `debt` category) from [@cedarloom/skills](https://github.com/CedarLoom/skills), so they do not need this plugin.
+> CedarLoom users can also audit `shortcut:` comments with `/maintain` (its `debt` category) from [@cedarloom/skills](https://github.com/CedarLoom/skills), which delegates ledger listing to a debt-ledger skill when one is installed.
 
 ## What it shows
 
