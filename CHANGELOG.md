@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.3...v0.3.4) (2026-12-17)
+
+
+### Bug fixes
+
+* keep cached paths inside the folder and answer stale as the next read would ([#60](https://github.com/CedarLoom/orca-ponytail/issues/60)) ([1a133ab](https://github.com/CedarLoom/orca-ponytail/commit/1a133ab2287ab87478905777f4b9c03200ed0c42))
+
 ## [0.3.3](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.2...v0.3.3) (2026-12-17)
 
 
