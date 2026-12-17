@@ -109,9 +109,10 @@ async function scanFiles(job: Job, cache: LedgerCache | null, head: string | nul
   return merge(cache.files, changed, ledgerOf(await deps.git.grep(path, pattern, changed, signal), pattern))
 }
 
-/** Whether a scan is stale already: a file changed during it, or the changes grew too many to list. */
-function staleScan(before: Dirty[] | null, after: Dirty[] | null): boolean {
-  return (before !== null && after === null) || (after?.some(([, stamp]) => stamp === 'changed') ?? false)
+/** Whether a scan is stale already, as the next read would find it (isStale): a file clean before it changed during it, a changed
+ *  folder, or changes too many to list. */
+function staleScan(after: Dirty[] | null): boolean {
+  return after === null || after.some(([, stamp]) => stamp === 'changed' || stamp === 'folder')
 }
 
 /** The cached ledger, or, when `job.scan` or there is none for this search, a new scan that is then cached. */
@@ -131,7 +132,7 @@ async function readLedger(job: Job): Promise<Scan> {
   const next: LedgerCache = { version: 1, pattern: job.pattern, commit: head, dirty: await withScanChanges(job, head, dirty, files), scannedAt: deps.now(), files }
   const written = await writeCache(job, next)
   const problem = read.problem ?? written
-  return { files, commit: head, scannedAt: next.scannedAt, stale: staleScan(dirty, next.dirty), ...(problem === undefined ? {} : { cacheProblem: problem }) }
+  return { files, commit: head, scannedAt: next.scannedAt, stale: staleScan(next.dirty), ...(problem === undefined ? {} : { cacheProblem: problem }) }
 }
 
 /** A row on another host has a path on that machine: a local git would read the wrong folder or none. */

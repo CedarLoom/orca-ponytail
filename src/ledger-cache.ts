@@ -46,15 +46,16 @@ function isRow(value: JsonValue): boolean {
   )
 }
 
-// A path in the workspace folder, as git lists it: a stored one becomes a pathspec of `git grep --no-index`, which does not keep a
-// pathspec inside the folder, so none is empty, absolute or a step out.
+// A path in the workspace folder, as git lists it (with `/` on every platform): a stored one becomes a pathspec of `git grep
+// --no-index`, which does not keep a pathspec inside the folder, so none is empty, absolute, a step out or holds a backslash.
 function isPath(value: JsonValue | undefined): boolean {
   return (
     typeof value === 'string' &&
     value !== '' &&
     !value.includes('\0') &&
     !value.startsWith('/') &&
-    !/^[A-Za-z]:/.test(value) &&
+    !value.includes('\\') &&
+    !(process.platform === 'win32' && /^[A-Za-z]:/.test(value)) &&
     !value.split('/').includes('..')
   )
 }
