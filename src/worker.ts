@@ -109,6 +109,12 @@ async function scanFiles(job: Job, cache: LedgerCache | null, head: string | nul
   return merge(cache.files, changed, ledgerOf(await deps.git.grep(path, pattern, changed, signal), pattern))
 }
 
+/** Whether a scan is stale already, as the next read would find it (isStale): a file clean before it changed during it, a changed
+ *  folder, or changes too many to list. */
+function staleScan(after: Dirty[] | null): boolean {
+  return after === null || after.some(([, stamp]) => stamp === 'changed' || stamp === 'folder')
+}
+
 /** The cached ledger, or, when `job.scan` or there is none for this search, a new scan that is then cached. */
 async function readLedger(job: Job): Promise<Scan> {
   const { deps, path, signal } = job
@@ -120,13 +126,13 @@ async function readLedger(job: Job): Promise<Scan> {
   if (!job.scan && cache !== null) {
     const stale = isStale(cache, head, dirty)
     const { files, commit, scannedAt } = cache
-    return { files, commit, scannedAt, stale, ...(read.problem === undefined ? {} : { cacheProblem: read.problem }) }
+    return { files, commit, scannedAt, stale }
   }
   const files = await scanFiles(job, cache, head)
   const next: LedgerCache = { version: 1, pattern: job.pattern, commit: head, dirty: await withScanChanges(job, head, dirty, files), scannedAt: deps.now(), files }
   const written = await writeCache(job, next)
   const problem = read.problem ?? written
-  return { files, commit: head, scannedAt: next.scannedAt, stale: false, ...(problem === undefined ? {} : { cacheProblem: problem }) }
+  return { files, commit: head, scannedAt: next.scannedAt, stale: staleScan(next.dirty), ...(problem === undefined ? {} : { cacheProblem: problem }) }
 }
 
 /** A row on another host has a path on that machine: a local git would read the wrong folder or none. */
@@ -191,7 +197,8 @@ async function replaceFile(file: string, text: string): Promise<void> {
     await writeFile(temp, text, { flag: 'wx' })
     await rename(temp, file)
   } catch (error) {
-    await rm(temp, { force: true })
+    // The write's own error is the one to report, also when the cleanup fails.
+    await rm(temp, { force: true }).catch(() => undefined)
     throw error
   }
 }

@@ -185,7 +185,8 @@ void test('marks the ledger stale and rescans a file the scan read that is gone 
       return output
     }
   }))
-  assert.deepEqual((await read(true)).files, [...ALL, { file: 'f.ts', rows: [row(1, 'eight')] }])
+  const scanned = await read(true)
+  assert.deepEqual([scanned.files, scanned.stale], [[...ALL, { file: 'f.ts', rows: [row(1, 'eight')] }], true])
   assert.equal((await read(false)).stale, true)
   assert.deepEqual((await read(true)).files, ALL)
   assert.deepEqual(greps, [null, ['f.ts']])
