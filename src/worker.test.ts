@@ -166,7 +166,7 @@ void test('shows the cached ledger on open without searching, and scans on Refre
 })
 
 void test('scans in full on open when the cache is unreadable or from another search', async () => {
-  const caches: JsonValue[] = [{ ...CACHED, files: 'garbage' }, { ...CACHED, commit: '--output=x' }, { ...CACHED, pattern: '(#) ?(shortcut):' }]
+  const caches: JsonValue[] = [{ ...CACHED, files: 'garbage' }, { ...CACHED, commit: '--output=x' }, { ...CACHED, pattern: '(#) ?(shortcut):' }, { ...CACHED, dirty: [['../other/a.ts', 'x']] }, { ...CACHED, files: [{ file: '/etc/hosts', rows: [] }] }]
   const scans = await Promise.all(
     caches.map(async (cache) => {
       const { mounted, ran } = await start({ focus: focusOn('wt-app', 'app'), storage: { 'ledger:/work/app': cache } })
@@ -175,6 +175,8 @@ void test('scans in full on open when the cache is unreadable or from another se
     })
   )
   assert.deepEqual(scans, [
+    [NOW, 1],
+    [NOW, 1],
     [NOW, 1],
     [NOW, 1],
     [NOW, 1]

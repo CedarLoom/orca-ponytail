@@ -120,13 +120,15 @@ async function readLedger(job: Job): Promise<Scan> {
   if (!job.scan && cache !== null) {
     const stale = isStale(cache, head, dirty)
     const { files, commit, scannedAt } = cache
-    return { files, commit, scannedAt, stale, ...(read.problem === undefined ? {} : { cacheProblem: read.problem }) }
+    return { files, commit, scannedAt, stale }
   }
   const files = await scanFiles(job, cache, head)
   const next: LedgerCache = { version: 1, pattern: job.pattern, commit: head, dirty: await withScanChanges(job, head, dirty, files), scannedAt: deps.now(), files }
   const written = await writeCache(job, next)
   const problem = read.problem ?? written
-  return { files, commit: head, scannedAt: next.scannedAt, stale: false, ...(problem === undefined ? {} : { cacheProblem: problem }) }
+  // A file that changed during the scan, or changes too many to list, leave this scan stale already.
+  const stale = (dirty !== null && next.dirty === null) || (next.dirty?.some(([, stamp]) => stamp === 'changed') ?? false)
+  return { files, commit: head, scannedAt: next.scannedAt, stale, ...(problem === undefined ? {} : { cacheProblem: problem }) }
 }
 
 /** A row on another host has a path on that machine: a local git would read the wrong folder or none. */
@@ -191,7 +193,8 @@ async function replaceFile(file: string, text: string): Promise<void> {
     await writeFile(temp, text, { flag: 'wx' })
     await rename(temp, file)
   } catch (error) {
-    await rm(temp, { force: true })
+    // The write's own error is the one to report, also when the cleanup fails.
+    await rm(temp, { force: true }).catch(() => undefined)
     throw error
   }
 }

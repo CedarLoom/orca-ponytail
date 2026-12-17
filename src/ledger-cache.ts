@@ -38,18 +38,32 @@ function isRow(value: JsonValue): boolean {
   return (
     isObject(value) &&
     Number.isInteger(value['line']) &&
+    (value['line'] as number) >= 1 &&
     typeof value['ceiling'] === 'string' &&
     typeof value['upgrade'] === 'string' &&
     typeof value['probableFalseHit'] === 'boolean'
   )
 }
 
+// A path in the workspace folder, as git lists it: a stored one becomes a pathspec of `git grep --no-index`, which does not keep a
+// pathspec inside the folder, so none is empty, absolute or a step out.
+function isPath(value: JsonValue | undefined): boolean {
+  return (
+    typeof value === 'string' &&
+    value !== '' &&
+    !value.includes('\0') &&
+    !value.startsWith('/') &&
+    !/^[A-Za-z]:/.test(value) &&
+    !value.split('/').includes('..')
+  )
+}
+
 function isFile(value: JsonValue): boolean {
-  return isObject(value) && typeof value['file'] === 'string' && Array.isArray(value['rows']) && value['rows'].every(isRow)
+  return isObject(value) && isPath(value['file']) && Array.isArray(value['rows']) && value['rows'].every(isRow)
 }
 
 function isDirty(value: JsonValue): boolean {
-  return Array.isArray(value) && value.length === 2 && value.every((part) => typeof part === 'string')
+  return Array.isArray(value) && value.length === 2 && isPath(value[0]) && typeof value[1] === 'string'
 }
 
 function isCommit(value: JsonValue | undefined): boolean {
