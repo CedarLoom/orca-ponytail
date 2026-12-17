@@ -3,7 +3,7 @@
 An Orca plugin for Ponytail: it lists the shortcut debt ledger of the focused workspace, keeps it cached so the panel opens at once, opens a row's file in Orca's editor, writes the ledger to `PONYTAIL-DEBT.md` on request, and shows the Ponytail level new sessions start at.
 
 > [!TIP]
-> CedarLoom users get the same shortcut debt check in `/cedarloom:maintain` (its `debt` category) of [CedarLoom](https://github.com/CedarLoom/cedarloom), so they do not need this plugin.
+> CedarLoom users get the same shortcut debt check in `/maintain` (its `debt` category) from [@cedarloom/skills](https://github.com/CedarLoom/skills), so they do not need this plugin.
 
 ## What it shows
 
@@ -29,7 +29,7 @@ A workspace on SSH or another host is named, not read. A read stops after 15 s.
 - A press on a row opens its file in Orca's editor (`editor.open`). The editor opens a file at its top; the row names the line.
 - The command `Ponytail: Write PONYTAIL-DEBT.md` in Orca's command palette, offered while a workspace is focused, rescans as Refresh does and writes the ledger to `PONYTAIL-DEBT.md` in the workspace folder, replacing the file. It is the one file the plugin writes to a workspace, and only on this command. The file is written beside it under a temporary name and then renamed, so a symlink named `PONYTAIL-DEBT.md` is replaced, never followed. Comment text and paths have their Markdown characters escaped.
 - Opening a row needs the capability `workspace:write`, which in Orca also covers opening and renaming workspaces and running built-in commands; the plugin uses it only for `editor.open`. Writing the file needs no capability: the worker runs as a trusted Node.js process.
-- A `PONYTAIL-DEBT.md` that Git does not ignore changes the working tree, so the next open marks the ledger `Out of date` until a refresh.
+- A `PONYTAIL-DEBT.md` that Git does not ignore changes the working tree, so the next open marks the ledger `Out of date` until a refresh. The scan leaves `PONYTAIL-DEBT.md` out of the ledger so it does not repeat its own rows.
 
 ## Cache
 
@@ -54,7 +54,7 @@ A setting that breaks these rules is left out of the search, and the panel says 
 orca plugin install CedarLoom/orca-ponytail
 ```
 
-Orca installs the newest `vX.Y.Z` release tag.
+Orca installs the newest `vX.Y.Z` release tag. Because this plugin runs a trusted worker and requests workspace, settings and storage access, Orca first prints what it grants and the `--approve <fingerprint>` command to re-run to confirm.
 
 ## Development
 
@@ -63,7 +63,7 @@ npm ci --ignore-scripts
 orca plugin dev load .
 ```
 
-[AGENTS.md](https://github.com/CedarLoom/orca-ponytail/blob/main/AGENTS.md) lists the checks a change passes.
+As with install, `orca plugin dev load .` prints the approval fingerprint and the `--approve <fingerprint>` command to run before the plugin starts. [AGENTS.md](https://github.com/CedarLoom/orca-ponytail/blob/main/AGENTS.md) lists the checks a change passes.
 
 ## Issues
 
