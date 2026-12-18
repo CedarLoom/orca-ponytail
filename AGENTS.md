@@ -7,7 +7,7 @@ The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest,
 - `npm ci --ignore-scripts`: installs TypeScript, the Node.js typings, Oxlint and markdownlint.
 - `npx markdownlint-cli2`: Markdown lint (files and rules in `.markdownlint-cli2.jsonc`).
 - `zizmor .github`: workflow audit (config in `.github/zizmor.yml`).
-- `orca plugin types . && npm run typecheck`: check that every tracked tsconfig meets the TypeScript standard (`scripts/tsconfig-standard.mjs`), then typecheck each layer (`tsconfig.worker.json`, `tsconfig.panel.json`, `tsconfig.test.json`) against the typings Orca writes to `.orca/types/` (ignored by Git). A new source file joins the `files` list of its layer.
+- `orca plugin types . && npm run typecheck`: check that every tracked tsconfig meets the TypeScript standard (`tsconfig-standard` of `@landinhaus/workflows`, a dev dependency pinned to a release of LandinHaus/workflows), then typecheck each layer (`tsconfig.worker.json`, `tsconfig.panel.json`, `tsconfig.test.json`) against the typings Orca writes to `.orca/types/` (ignored by Git). A new source file joins the `files` list of its layer.
 - `npm run lint`: Oxlint with type-aware rules and the size limits in `.oxlintrc.json`; needs the typings above.
 - `orca plugin validate .`: the manifest as Orca loads it.
 - `orca plugin check .`: renders the panel once per scenario in `src/panel.check.ts`.
