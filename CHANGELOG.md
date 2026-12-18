@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.4...v0.3.5) (2026-12-18)
+
+
+### Documentation
+
+* write down the CI deviations from the shared checklist ([#71](https://github.com/CedarLoom/orca-ponytail/issues/71)) ([f9aa86d](https://github.com/CedarLoom/orca-ponytail/commit/f9aa86dc2e3a73833317ee0fc3b145b3b2083ff4))
+
 ## [0.3.4](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.3...v0.3.4) (2026-12-17)
 
 
