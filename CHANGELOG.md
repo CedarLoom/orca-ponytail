@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.5...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* add a cover and screenshot to the plugin listing ([#75](https://github.com/CedarLoom/orca-ponytail/issues/75)) ([61c0ee6](https://github.com/CedarLoom/orca-ponytail/commit/61c0ee69ba726cc6422a814dee84e0d39df585f0))
+
 ## [0.3.5](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.4...v0.3.5) (2026-12-18)
 
 
