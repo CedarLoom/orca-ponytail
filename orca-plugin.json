@@ -62,5 +62,15 @@
     {
       "kind": "workspace:write"
     }
+  ],
+  "cover": {
+    "path": "docs/images/ponytail-panel.png",
+    "alt": "The Ponytail panel listing the shortcut debt ledger of a workspace: two files with their shortcut comments, each with its ceiling and upgrade"
+  },
+  "screenshots": [
+    {
+      "path": "docs/images/ponytail-panel.png",
+      "alt": "The Ponytail panel listing the shortcut debt ledger of a workspace: two files with their shortcut comments, each with its ceiling and upgrade"
+    }
   ]
 }
