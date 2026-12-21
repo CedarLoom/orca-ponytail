@@ -62,5 +62,15 @@
     {
       "kind": "workspace:write"
     }
+  ],
+  "cover": {
+    "path": "docs/images/ponytail-cover.png",
+    "alt": "The Ponytail panel: a shortcut debt ledger of two files and seven comments, each with its ceiling and, where it has one, its upgrade"
+  },
+  "screenshots": [
+    {
+      "path": "docs/images/ponytail-panel.png",
+      "alt": "The Ponytail panel: a shortcut debt ledger of two files and seven comments, each with its ceiling and, where it has one, its upgrade"
+    }
   ]
 }
