@@ -26,7 +26,7 @@ CI runs these, actionlint and `reuse lint` through the `plugin` job of `.github/
 - Pull request titles follow Conventional Commits (`feat:`, `fix:`, `chore:` ...): main is squash-merged and release-please builds the changelog, the `vX.Y.Z` tag and the version in `orca-plugin.json` from them.
 - Every action and reusable workflow is pinned to a full commit SHA with its version comment; each job gets the least `permissions` it needs.
 - No em dashes or emojis in tracked text.
-- Every file is MIT through `REUSE.toml`.
+- Every file is MIT through `REUSE.toml`, except `assets/icon.png`, which is `LicenseRef-Brand`.
 - Add a test only when it fails with the change reverted, hardcodes its expected values and runs at the layer that owns the behavior.
 
 ## Release App
