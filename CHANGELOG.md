@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/CedarLoom/orca-ponytail/compare/v0.4.0...v0.5.0) (2026-12-21)
+
+
+### Features
+
+* add a Ponytail icon, a branded cover and sharper listing images ([#78](https://github.com/CedarLoom/orca-ponytail/issues/78)) ([ec96735](https://github.com/CedarLoom/orca-ponytail/commit/ec967354fd6082321735968b88928f8f5acf0121))
+
 ## [0.4.0](https://github.com/CedarLoom/orca-ponytail/compare/v0.3.5...v0.4.0) (2026-12-21)
 
 
