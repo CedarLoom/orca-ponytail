@@ -9,7 +9,7 @@
 - `orca plugin validate .`, `orca plugin check .` and `orca plugin test .`: the manifest, the panel scenarios in `src/panel.check.ts` and the tests.
 - `orca plugin dev load .`: loads this folder into Orca. It prints an `--approve <fingerprint>` command to confirm before the plugin runs.
 
-Before you push, run all but the last. CI runs the same.
+Before you push, run all but the last. CI runs the same, `reuse lint` and the shared gates (`ci.yml`).
 
 ## Code
 
