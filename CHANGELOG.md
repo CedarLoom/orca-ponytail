@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/CedarLoom/orca-ponytail/compare/v0.5.0...v0.5.1) (2026-12-24)
+
+
+### Documentation
+
+* a leaner AGENTS.md ([#85](https://github.com/CedarLoom/orca-ponytail/issues/85)) ([5e96e55](https://github.com/CedarLoom/orca-ponytail/commit/5e96e55d19eacb78d648290440c22a042f65cc47))
+
 ## [0.5.0](https://github.com/CedarLoom/orca-ponytail/compare/v0.4.0...v0.5.0) (2026-12-21)
 
 
