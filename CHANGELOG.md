@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/CedarLoom/orca-ponytail/compare/v0.5.1...v0.5.2) (2026-12-28)
+
+
+### Documentation
+
+* link the cedarloom-skills plugin instead of its archived repository ([#88](https://github.com/CedarLoom/orca-ponytail/issues/88)) ([e8d0277](https://github.com/CedarLoom/orca-ponytail/commit/e8d027727007e8a5f07c9a6f0cf49162589c96da))
+
 ## [0.5.1](https://github.com/CedarLoom/orca-ponytail/compare/v0.5.0...v0.5.1) (2026-12-24)
 
 
