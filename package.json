@@ -7,7 +7,7 @@
     "lint": "oxlint"
   },
   "devDependencies": {
-    "@landinhaus/workflows": "github:LandinHaus/workflows#v0.14.2",
+    "@landinhaus/workflows": "github:LandinHaus/workflows#v0.20.0",
     "@types/node": "22.20.8",
     "markdownlint-cli2": "0.25.0",
     "oxlint": "1.98.0",
